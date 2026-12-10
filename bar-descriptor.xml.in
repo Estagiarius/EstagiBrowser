@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="utf-8" standalone="no"?>
+<qnx xmlns="http://www.qnx.com/schemas/application/1.0">
+    <id>com.estagiarius.estagibrowser</id>
+    <name>EstagiBrowser</name>
+    <versionNumber>1.0.0</versionNumber>
+    <buildId>1</buildId>
+    <description>Navegador web nativo (Chromium 120 + BlackBerry Cascades) para BlackBerry Q5 (BlackBerry 10.3.3, ARMv7, 720x720).</description>
+    <author>Estagiarius</author>
+
+    <initialWindow>
+        <autoOrients>false</autoOrients>
+        <aspectRatio>portrait</aspectRatio>
+        <systemChrome>none</systemChrome>
+    </initialWindow>
+
+    <configuration name="Device-Release">
+        <platformArchitecture>armle-v7</platformArchitecture>
+        <asset entryPointId="EstagiBrowser" path="build/bb10/ui/estagibrowser" entry="true" type="Qnx/Elf">estagibrowser</asset>
+        <asset path="build/bb10/engine/content_shell_stub" type="Qnx/Elf">content_shell_stub</asset>
+@CHROMIUM_PREBUILT_ASSETS@
+    </configuration>
+
+    <entryPoint id="EstagiBrowser">
+        <name>EstagiBrowser</name>
+    </entryPoint>
+
+    <!-- Registro como navegador de invocacao para links HTTP/HTTPS e Share (RF13) -->
+    <invoke-target id="com.estagiarius.estagibrowser">
+        <invoke-target-type>application</invoke-target-type>
+        <entry-point-id>EstagiBrowser</entry-point-id>
+        <filter>
+            <action>bb.action.VIEW</action>
+            <action>bb.action.OPEN</action>
+            <mime-type>*</mime-type>
+            <property var="uris" value="http://,https://"/>
+        </filter>
+        <filter>
+            <action>bb.action.SHARE</action>
+            <mime-type>text/plain</mime-type>
+            <property var="uris" value="data://local"/>
+        </filter>
+    </invoke-target>
+
+    <icon>
+        <image>icon-86.png</image>
+        <image>icon-90.png</image>
+        <image>icon-96.png</image>
+        <image>icon-110.png</image>
+    </icon>
+
+    <splashScreens>
+        <image>splash-720x720.png</image>
+    </splashScreens>
+
+    <asset path="ui/assets">assets</asset>
+    <asset path="assets/certs">assets/certs</asset>
+    <asset path="assets/adblock">assets/adblock</asset>
+    <asset path="ui/assets/images/icon-86.png">icon-86.png</asset>
+    <asset path="ui/assets/images/icon-90.png">icon-90.png</asset>
+    <asset path="ui/assets/images/icon-96.png">icon-96.png</asset>
+    <asset path="ui/assets/images/icon-110.png">icon-110.png</asset>
+    <asset path="ui/assets/images/splash-720x720.png">splash-720x720.png</asset>
+
+    <!-- Permissoes estritamente minimas para mitigar execucao em processo unico (RNF08) -->
+    <permission system="true">run_native</permission>
+    <permission>access_internet</permission>
+    <permission>access_shared</permission>
+    <permission>play_audio</permission>
+    <permission>post_notification</permission>
+
+    <env var="LD_LIBRARY_PATH" value="app/native/lib:/usr/lib/qt4/lib"/>
+    <env var="SSL_CERT_FILE" value="app/native/assets/certs/cacert.pem"/>
+    <env var="QNX_CA_BUNDLE" value="app/native/assets/certs/cacert.pem"/>
+    <env var="CASCADES_THEME" value="dark?primaryColor=0x00A8E8&amp;primaryBase=0x007EA7"/>
+</qnx>

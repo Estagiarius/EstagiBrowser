@@ -1,0 +1,20 @@
+/*
+ * This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/.
+ */
+
+#ifndef ESTAGIBROWSER_CORE_SCHEMASQL_HPP
+#define ESTAGIBROWSER_CORE_SCHEMASQL_HPP
+
+namespace estagibrowser {
+namespace core {
+
+static const char* const kSchemaSql =
+@ESTAGIBROWSER_C_ESCAPED_SQL@
+;
+
+} // namespace core
+} // namespace estagibrowser
+
+#endif // ESTAGIBROWSER_CORE_SCHEMASQL_HPP

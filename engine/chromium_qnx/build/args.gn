@@ -1,0 +1,34 @@
+# Configuracao GN para Chromium 120 QNX ARMv7 (BlackBerry Q5 - RTA01/RTA02)
+target_os = "qnx"
+target_cpu = "arm"
+is_debug = false
+dcheck_always_on = false
+is_component_build = false
+use_sysroot = false
+treat_warnings_as_errors = false
+
+clang_base_path = "/usr/lib/llvm-17"
+clang_use_chrome_plugins = false
+use_lld = false
+is_clang = true
+
+enable_nacl = false
+use_custom_libcxx = false
+use_glib = false
+use_dbus = false
+enable_rust = false
+use_v8_context_snapshot = false
+symbol_level = 0
+blink_symbol_level = 0
+
+# Acoplamento Cascades ForeignWindowControl + EGL 1.4 / fallback Skia CPU
+use_ozone = true
+ozone_platform = "qnx_screen"
+ozone_platform_qnx_screen = true
+ozone_platform_headless = true
+
+# Perfil de memoria reduzido para BlackBerry Q5 (2 GB RAM)
+v8_enable_lite_mode = false
+enable_widevine = false
+proprietary_codecs = false
+qnx_sysroot = "@QNX_SYSROOT@"

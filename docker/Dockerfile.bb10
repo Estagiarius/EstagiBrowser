@@ -1,0 +1,9 @@
+FROM ghcr.io/zsavajji/bb10-cxx20:latest
+
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends \
+        file \
+        patchelf \
+        python3 \
+        unzip && \
+    rm -rf /var/lib/apt/lists/*
