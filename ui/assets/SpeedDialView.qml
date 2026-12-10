@@ -98,7 +98,7 @@ Container {
 
     Container {
         topMargin: 10
-        paddingTop: 8
+        topPadding: 8
         layout: StackLayout { orientation: LayoutOrientation.LeftToRight }
         Label {
             layoutProperties: StackLayoutProperties { spaceQuota: 1 }

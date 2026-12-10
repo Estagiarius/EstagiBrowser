@@ -3,10 +3,10 @@
 Cliente de navegador web nativo (**Chromium 120 + BlackBerry Cascades**) para **BlackBerry Q5** (BlackBerry OS 10.3.3 com acesso root, arquitetura `armle-v7`, tela `720×720` px / 328 ppi, 2 GB de RAM e teclado físico QWERTY), desenvolvido segundo o **Modelo em Cascata (*Waterfall*)**.
 
 > **Status Atual:** **Fases 1–4 concluídas e Fase 5-Base empacotada** na branch `feat/estagibrowser-v1`.
-> - Suíte automatizada no Linux host (`7/7` CTest): **100% aprovada**.
-> - Cross-compilação ARMv7 BB10 (`ui/estagibrowser` em Qt 4.8.6/Cascades 1.4 e `engine/content_shell_stub` nativo em `libscreen`): **concluída sem erros**.
-> - Pacote `.bar` não assinado (`build/bb10/com.estagiarius.estagibrowser.bar`): **gerado e validado**.
-> - Kit completo de compilação cruzada do motor **Chromium 120 QNX (`engine/chromium_qnx/` + `scripts/build-chromium-qnx.sh`)**: incluído pronto para build em host com >= 16 GiB RAM / >= 65 GiB livres em disco.
+> - Suíte automatizada no Linux host (`9/9` CTest em `Debug` com `TEST_CHECK` ativo): **100% aprovada** (inclui ponte IPC Chromium e validador estático QML Cascades).
+> - Cross-compilação ARMv7 BB10 (`ui/estagibrowser` em Qt 4.8.6/Cascades 1.4 e `engine/content_shell_stub` nativo em `libscreen`): **concluída sem erros** (`ELF 32-bit LSB executable, ARM, EABI5`).
+> - Pacote `.bar` não assinado (`build/bb10/com.estagiarius.estagibrowser.bar`, 361 KB, 25 arquivos): **gerado e validado** (`SHA-256: d33d125c33717b1187ab509b62a20f4ddf8a89f876f5747daa7d2848749673c4`).
+> - Kit completo de compilação cruzada do motor **Chromium 120 QNX (`engine/chromium_qnx/` + `scripts/build-chromium-qnx.sh` sobre `sw7ft/bb10-gcc9:latest`)**: incluído pronto para build em host com >= 16 GiB RAM / >= 65 GiB livres em disco.
 
 ---
 
@@ -49,7 +49,7 @@ O navegador opera em dois processos desacoplados em tempo de execução:
 ./scripts/build-host.sh
 ```
 
-Executa `cmake`, compila `estagibrowser_core` + `estagibrowser_engine_mock` e valida **7/7 suítes CTest** (`test_url_resolver`, `test_json_ipc_protocol`, `test_storage_manager`, `test_tab_memory_governor`, `test_content_blocker`, `test_shortcut_controller`, `test_ipc_e2e_supervisor`).
+Executa `cmake` em modo `Debug` (com `TEST_CHECK` ativo), compila `estagibrowser_core` + `estagibrowser_engine_mock` + `qnx_ipc_bridge` e valida **9/9 suítes CTest** (`test_url_resolver`, `test_json_ipc_protocol`, `test_storage_manager`, `test_tab_memory_governor`, `test_content_blocker`, `test_shortcut_controller`, `test_ipc_e2e_supervisor`, `test_chromium_ipc_bridge`, `test_qml_static_validator`).
 
 ### 2. Cross-Compilação ARMv7 BB10 (Cascades + Stub `libscreen`)
 
@@ -61,13 +61,13 @@ Utiliza a imagem Docker `ghcr.io/zsavajji/bb10-cxx20:latest` para gerar `build/b
 
 ### 3. Compilação Completa do Motor Chromium 120 QNX (`content_shell`)
 
-> **Nota de hardware:** A compilação do Chromium 120 do zero requer ~65 GiB livres em disco e >= 16 GiB de RAM para linkagem com `ld.lld-17`. Caso execute em uma máquina com esses recursos (ou utilizando container construído com `docker/Dockerfile.chromium-qnx` + sysroot QNX):
+> **Nota de hardware:** A compilação do Chromium 120 do zero requer ~65 GiB livres em disco e >= 16 GiB de RAM para linkagem com `ld.lld-17`. Caso execute em uma máquina com esses recursos (ou utilizando container construído com `docker/Dockerfile.chromium-qnx`, baseado em `sw7ft/bb10-gcc9:latest`):
 
 ```bash
 ./scripts/build-chromium-qnx.sh
 ```
 
-O script baixa o commit base `ad76543128c308a9afdfc1ecf5b3f714886446c1`, aplica os patches de `engine/chromium_qnx/`, compila `content_shell` com `args.gn` + `ld-wrapper.sh`, ajusta o interpretador ELF via `patchelf` (`ldqnx.so.2`) e deposita binário e `.pak`/`icudtl.dat`/`snapshot_blob.bin` em `third_party/chromium-prebuilt/`.
+O script prepara o commit base compatível do Chromium 120, aplica os patches QNX de `engine/chromium_qnx/` e executa o integrador idempotente `apply_estagibrowser_integration.py`, compila `content_shell` com `args.gn` + `ld-wrapper.sh`, ajusta o interpretador ELF via `patchelf` (`ldqnx.so.2`, sem empacotar `ldqnx.so.2`/`libsafe_strlen.so`) e deposita binário e `.pak`/`icudtl.dat`/`snapshot_blob.bin` em `third_party/chromium-prebuilt/`.
 
 ### 4. Empacotamento `.bar` Não Assinado (`-devMode`)
 
@@ -90,7 +90,7 @@ Gera `build/bb10/com.estagiarius.estagibrowser.bar` + `.sha256`. Quando `third_p
 | [Contrato IPC](docs/04-contrato-ipc.md) | Protocolo NDJSON completo sobre Unix Domain Socket (`0600`). |
 | [Modelo de Dados SQLite](docs/05-modelo-dados-sqlite.sql) | DDL SQLite WAL compilado automaticamente para `SchemaSql.hpp`. |
 | [Especificação de UI Q5 (720×720)](docs/06-ui-q5-720x720.md) | Wireframes 1:1, barras retráteis, Speed Dial e tabela de atalhos QWERTY/PT-BR. |
-| [Plano de Verificação e Empacotamento](docs/07-plano-verificacao-e-empacotamento.md) | Suíte CTest `7/7`, build ARMv7 e checklist de campo `TC-Q5-01..15`. |
+| [Plano de Verificação e Empacotamento](docs/07-plano-verificacao-e-empacotamento.md) | Suíte CTest `9/9` (`TEST_CHECK` ativo), build ARMv7 e checklist de campo `TC-Q5-01..15`. |
 
 ---
 

@@ -6,7 +6,7 @@
 
 #include "estagibrowser/core/ContentBlocker.hpp"
 
-#include <cassert>
+#include "TestAssert.hpp"
 #include <iostream>
 
 using namespace estagibrowser::core;
@@ -20,29 +20,29 @@ int main() {
         "metrics.news.org\n"
         "@@||safe.doubleclick.net^\n");
 
-    assert(blocker.domainCount() == 3);
-    assert(blocker.exceptionCount() == 1);
+    TEST_CHECK(blocker.domainCount() == 3);
+    TEST_CHECK(blocker.exceptionCount() == 1);
 
     std::string matched;
-    assert(blocker.shouldBlockUrl("https://ad.doubleclick.net/pixel.js", &matched));
-    assert(matched == "doubleclick.net");
+    TEST_CHECK(blocker.shouldBlockUrl("https://ad.doubleclick.net/pixel.js", &matched));
+    TEST_CHECK(matched == "doubleclick.net");
 
-    assert(blocker.shouldBlockUrl("https://tracker.example.com/collect", &matched));
-    assert(matched == "tracker.example.com");
+    TEST_CHECK(blocker.shouldBlockUrl("https://tracker.example.com/collect", &matched));
+    TEST_CHECK(matched == "tracker.example.com");
 
-    assert(blocker.shouldBlockUrl("https://sub.metrics.news.org/v1", &matched));
-    assert(matched == "metrics.news.org");
+    TEST_CHECK(blocker.shouldBlockUrl("https://sub.metrics.news.org/v1", &matched));
+    TEST_CHECK(matched == "metrics.news.org");
 
     // Whitelist exception overrides block
-    assert(!blocker.shouldBlockUrl("https://safe.doubleclick.net/allowed"));
+    TEST_CHECK(!blocker.shouldBlockUrl("https://safe.doubleclick.net/allowed"));
 
     // Clean domains are untouched
-    assert(!blocker.shouldBlockUrl("https://duckduckgo.com/?q=qnx"));
-    assert(blocker.blockedCount() == 3);
+    TEST_CHECK(!blocker.shouldBlockUrl("https://duckduckgo.com/?q=qnx"));
+    TEST_CHECK(blocker.blockedCount() == 3);
 
     // Disabled blocker lets everything pass
     blocker.setEnabled(false);
-    assert(!blocker.shouldBlockUrl("https://ad.doubleclick.net/pixel.js"));
+    TEST_CHECK(!blocker.shouldBlockUrl("https://ad.doubleclick.net/pixel.js"));
 
     std::cout << "test_content_blocker: PASS\n";
     return 0;

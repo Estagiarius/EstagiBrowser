@@ -115,9 +115,17 @@ bool TabManager::markDiscarded(int64_t tabId) {
     if (!tab) return false;
     if (tab->isSpeedDial) return false;
     tab->isDiscarded = true;
+    tab->engineAlive = false;
     tab->isLoading = false;
     tab->progress = 0;
     return true;
+}
+
+void TabManager::markAllEngineDead() {
+    for (size_t i = 0; i < tabs_.size(); ++i) {
+        tabs_[i].engineAlive = false;
+        tabs_[i].isLoading = false;
+    }
 }
 
 bool TabManager::restoreTabRecord(const TabRecord& saved) {

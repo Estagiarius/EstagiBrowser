@@ -33,9 +33,13 @@ EngineSupervisor::EngineSupervisor(QObject* parent)
       m_childPid(-1),
       m_seq(1),
       m_engineRssKb(0),
+      m_startMs(0),
       m_connected(false),
       m_crashed(false),
       m_stopping(false),
+      m_useChromium(false),
+      m_forceSoftwareGpu(false),
+      m_autoFallbackSoftware(false),
       m_desktopUaDefault(false),
       m_adblockEnabled(true),
       m_viewW(720),
@@ -90,10 +94,19 @@ bool EngineSupervisor::startEngine(const QString& windowGroup,
     m_windowId = windowId;
     m_viewW = width > 0 ? width : 720;
     m_viewH = height > 0 ? height : 556;
+    m_forceSoftwareGpu = forceSoftwareGpu;
     m_desktopUaDefault = desktopUaDefault;
     m_adblockEnabled = adblockEnabled;
 
     QString dataDir = resolveDataDir();
+    QString tmpDir = dataDir + "/tmp";
+    QString profileDir = dataDir + "/chromium_profile";
+    QString logDir = dataDir + "/logs";
+    QString logPath = logDir + "/engine.log";
+    QDir().mkpath(tmpDir);
+    QDir().mkpath(profileDir);
+    QDir().mkpath(logDir);
+
     m_socketPath = dataDir + "/ipc/eng.sock";
     std::string err;
     if (!m_server.listenOn(m_socketPath.toUtf8().constData(), &err)) {
@@ -115,9 +128,9 @@ bool EngineSupervisor::startEngine(const QString& windowGroup,
     QString nativeDir = resolveNativeDir();
     QString chromiumBin = nativeDir + "/chromium/content_shell";
     QString stubBin = nativeDir + "/content_shell_stub";
-    bool useChromium = QFileInfo(chromiumBin).exists() && QFileInfo(chromiumBin).isExecutable();
-    QString targetBin = useChromium ? chromiumBin : stubBin;
-    m_engineMode = useChromium ? "chromium" : "stub";
+    m_useChromium = QFileInfo(chromiumBin).exists() && QFileInfo(chromiumBin).isExecutable();
+    QString targetBin = m_useChromium ? chromiumBin : stubBin;
+    m_engineMode = m_useChromium ? "chromium" : "stub";
 
     if (!QFileInfo(targetBin).exists()) {
         m_crashed = true;
@@ -128,10 +141,15 @@ bool EngineSupervisor::startEngine(const QString& windowGroup,
     }
 
     QString caBundle = nativeDir + "/assets/certs/cacert.pem";
+    bool caExists = QFileInfo(caBundle).exists();
     QString dlDir = QString::fromUtf8(DownloadUtil::defaultDownloadDir().c_str());
     QDir().mkpath(dlDir);
 
+    // Pre-allocate ALL strings and argv BEFORE fork() so child executes strictly async-signal-safe POSIX calls.
     QByteArray binBa = targetBin.toUtf8();
+    QByteArray dataDirBa = dataDir.toUtf8();
+    QByteArray tmpDirBa = tmpDir.toUtf8();
+    QByteArray logPathBa = logPath.toUtf8();
     QByteArray sockBa = m_socketPath.toUtf8();
     QByteArray grpBa = m_windowGroup.toUtf8();
     QByteArray widBa = m_windowId.toUtf8();
@@ -141,8 +159,38 @@ bool EngineSupervisor::startEngine(const QString& windowGroup,
     QByteArray wBa = QByteArray::number(m_viewW);
     QByteArray hBa = QByteArray::number(m_viewH);
 
+    bool useSoftware = m_forceSoftwareGpu || m_autoFallbackSoftware;
+    std::vector<QByteArray> argStorage;
+    argStorage.push_back(binBa);
+    if (m_useChromium) {
+        argStorage.push_back(QByteArray("--single-process"));
+        argStorage.push_back(QByteArray("--no-sandbox"));
+        argStorage.push_back(QByteArray("--no-zygote"));
+        argStorage.push_back(QByteArray("--ozone-platform=qnx_screen"));
+        argStorage.push_back(QByteArray("--user-data-dir=") + profileDir.toUtf8());
+        argStorage.push_back(QByteArray("--js-flags=--max-old-space-size=192 --optimize-for-size"));
+        argStorage.push_back(QByteArray("--disk-cache-size=67108864"));
+        argStorage.push_back(QByteArray("--disable-features=ServiceWorker,NetworkServiceDedicatedThread,MojoIpcz"));
+        if (useSoftware) {
+            argStorage.push_back(QByteArray("--disable-gpu"));
+        } else {
+            argStorage.push_back(QByteArray("--use-gl=egl"));
+            argStorage.push_back(QByteArray("--ignore-gpu-blocklist"));
+        }
+        argStorage.push_back(QByteArray("about:blank"));
+    }
+
+    std::vector<char*> argv;
+    for (size_t i = 0; i < argStorage.size(); ++i) {
+        argv.push_back(const_cast<char*>(argStorage[i].constData()));
+    }
+    argv.push_back(0);
+
+    m_startMs = QDateTime::currentMSecsSinceEpoch();
     pid_t pid = ::fork();
     if (pid == 0) {
+        ::chdir(dataDirBa.constData());
+        ::setenv("TMPDIR", tmpDirBa.constData(), 1);
         ::setenv("BB10_IPC_SOCKET", sockBa.constData(), 1);
         if (!grpBa.isEmpty()) ::setenv("BB10_WINDOW_GROUP", grpBa.constData(), 1);
         ::setenv("BB10_WINDOW_ID", widBa.constData(), 1);
@@ -150,34 +198,16 @@ bool EngineSupervisor::startEngine(const QString& windowGroup,
         ::setenv("QNX_SCREEN_HEIGHT", hBa.constData(), 1);
         ::setenv("ESTAGIBROWSER_DOWNLOAD_DIR", dlBa.constData(), 1);
         ::setenv("LD_LIBRARY_PATH", ldBa.constData(), 1);
-        if (QFileInfo(caBundle).exists()) {
+        if (caExists) {
             ::setenv("SSL_CERT_FILE", caBa.constData(), 1);
             ::setenv("QNX_CA_BUNDLE", caBa.constData(), 1);
         }
-
-        if (useChromium) {
-            std::vector<char*> argv;
-            argv.push_back(const_cast<char*>(binBa.constData()));
-            argv.push_back(const_cast<char*>("--single-process"));
-            argv.push_back(const_cast<char*>("--no-sandbox"));
-            argv.push_back(const_cast<char*>("--no-zygote"));
-            argv.push_back(const_cast<char*>("--ozone-platform=qnx_screen"));
-            argv.push_back(const_cast<char*>("--js-flags=--max-old-space-size=192 --optimize-for-size"));
-            argv.push_back(const_cast<char*>("--disk-cache-size=67108864"));
-            argv.push_back(const_cast<char*>("--disable-features=ServiceWorker,NetworkServiceDedicatedThread,MojoIpcz"));
-            if (forceSoftwareGpu) {
-                argv.push_back(const_cast<char*>("--disable-gpu"));
-            } else {
-                argv.push_back(const_cast<char*>("--use-gl=egl"));
-                argv.push_back(const_cast<char*>("--ignore-gpu-blocklist"));
-            }
-            argv.push_back(const_cast<char*>("about:blank"));
-            argv.push_back(0);
-            ::execv(binBa.constData(), &argv[0]);
-        } else {
-            char* argv[] = { const_cast<char*>(binBa.constData()), 0 };
-            ::execv(binBa.constData(), argv);
+        int lfd = ::open(logPathBa.constData(), O_WRONLY | O_CREAT | O_TRUNC, 0600);
+        if (lfd >= 0) {
+            ::dup2(lfd, 2);
+            if (lfd > 2) ::close(lfd);
         }
+        ::execv(binBa.constData(), &argv[0]);
         ::_exit(127);
     }
 
@@ -331,14 +361,25 @@ void EngineSupervisor::handleDisconnect(const QString& reason) {
     resetClientNotifier();
     m_server.closeClient();
     m_connected = false;
-    m_crashed = true;
-    m_crashMessage = reason;
     if (m_childPid > 0) {
         int status = 0;
         if (::waitpid(static_cast<pid_t>(m_childPid), &status, WNOHANG) > 0) {
             m_childPid = -1;
         }
     }
+
+    qint64 elapsedMs = QDateTime::currentMSecsSinceEpoch() - m_startMs;
+    if (m_useChromium && !m_forceSoftwareGpu && !m_autoFallbackSoftware && elapsedMs < 8000) {
+        m_autoFallbackSoftware = true;
+        m_gpuBackend = "skia_cpu";
+        emit gpuFallbackTriggered();
+        startEngine(m_windowGroup, m_windowId, m_viewW, m_viewH,
+                    true, m_desktopUaDefault, m_adblockEnabled);
+        return;
+    }
+
+    m_crashed = true;
+    m_crashMessage = reason;
     emit stateChanged();
     emit engineCrashed(reason);
 }

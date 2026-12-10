@@ -6,7 +6,7 @@
 
 #include "estagibrowser/core/StorageManager.hpp"
 
-#include <cassert>
+#include "TestAssert.hpp"
 #include <cstdio>
 #include <iostream>
 #include <unistd.h>
@@ -20,34 +20,34 @@ int main() {
 
     StorageManager sm;
     std::string err;
-    assert(sm.open(dbPath, &err));
-    assert(sm.isOpen());
+    TEST_CHECK(sm.open(dbPath, &err));
+    TEST_CHECK(sm.isOpen());
 
     // 1. Default prefs from 05-modelo-dados-sqlite.sql
-    assert(sm.getPref("search_engine") == "duckduckgo");
-    assert(sm.getPrefInt("ram_hard_limit_mb", 0) == 680);
-    assert(sm.getPrefInt("max_live_tabs", 0) == 3);
-    assert(sm.getPrefBool("adblock_enabled", false) == true);
+    TEST_CHECK(sm.getPref("search_engine") == "duckduckgo");
+    TEST_CHECK(sm.getPrefInt("ram_hard_limit_mb", 0) == 680);
+    TEST_CHECK(sm.getPrefInt("max_live_tabs", 0) == 3);
+    TEST_CHECK(sm.getPrefBool("adblock_enabled", false) == true);
 
     // 2. Folders & bookmarks + Speed Dial pinning (RF07)
     int64_t devFolder = sm.createFolder("Desenvolvimento QNX");
-    assert(devFolder > 1);
+    TEST_CHECK(devFolder > 1);
     int64_t bm1 = sm.addBookmark(devFolder, "Documentação BlackBerry", "https://developer.blackberry.com/", true);
-    assert(bm1 > 0);
-    assert(sm.isBookmarked("https://developer.blackberry.com/"));
-    assert(sm.listPinnedBookmarks().size() == 1);
-    assert(sm.listBookmarks(devFolder).size() == 1);
+    TEST_CHECK(bm1 > 0);
+    TEST_CHECK(sm.isBookmarked("https://developer.blackberry.com/"));
+    TEST_CHECK(sm.listPinnedBookmarks().size() == 1);
+    TEST_CHECK(sm.listBookmarks(devFolder).size() == 1);
 
     // 3. History + private tab suppression + fast search (RF07, RF09)
-    assert(sm.recordHistory("https://pt.wikipedia.org/wiki/BlackBerry_Q5", "BlackBerry Q5 - Wikipédia", false));
-    assert(sm.recordHistory("https://pt.wikipedia.org/wiki/BlackBerry_Q5", "BlackBerry Q5 - Wikipédia", false));
-    assert(sm.recordHistory("https://segredo.exemplo.com/privado", "Aba Privada", true)); // must NOT be recorded
+    TEST_CHECK(sm.recordHistory("https://pt.wikipedia.org/wiki/BlackBerry_Q5", "BlackBerry Q5 - Wikipédia", false));
+    TEST_CHECK(sm.recordHistory("https://pt.wikipedia.org/wiki/BlackBerry_Q5", "BlackBerry Q5 - Wikipédia", false));
+    TEST_CHECK(sm.recordHistory("https://segredo.exemplo.com/privado", "Aba Privada", true)); // must NOT be recorded
 
     std::vector<HistoryEntry> hAll = sm.searchHistory("", 50);
-    assert(hAll.size() == 1);
-    assert(hAll[0].visitCount == 2);
-    assert(sm.searchHistory("Wikipédia", 10).size() == 1);
-    assert(sm.searchHistory("segredo", 10).empty());
+    TEST_CHECK(hAll.size() == 1);
+    TEST_CHECK(hAll[0].visitCount == 2);
+    TEST_CHECK(sm.searchHistory("Wikipédia", 10).size() == 1);
+    TEST_CHECK(sm.searchHistory("segredo", 10).empty());
 
     // 4. Downloads persistence (RF08)
     DownloadItem dl;
@@ -59,12 +59,12 @@ int main() {
     dl.totalBytes = 4096;
     dl.receivedBytes = 1024;
     dl.status = "downloading";
-    assert(sm.upsertDownload(dl));
-    assert(sm.updateDownloadProgress("dl-100", 4096, 4096, "completed"));
+    TEST_CHECK(sm.upsertDownload(dl));
+    TEST_CHECK(sm.updateDownloadProgress("dl-100", 4096, 4096, "completed"));
     std::vector<DownloadItem> dls = sm.listDownloads(10);
-    assert(dls.size() == 1);
-    assert(dls[0].status == "completed");
-    assert(dls[0].receivedBytes == 4096);
+    TEST_CHECK(dls.size() == 1);
+    TEST_CHECK(dls[0].status == "completed");
+    TEST_CHECK(dls[0].receivedBytes == 4096);
 
     // 5. Session save skips private tabs
     std::vector<TabRecord> tabs;
@@ -74,18 +74,18 @@ int main() {
     priv.id = 2; priv.url = "https://private.test/"; priv.title = "Priv"; priv.isPrivate = true;
     tabs.push_back(pub);
     tabs.push_back(priv);
-    assert(sm.saveTabsSession(tabs, 1));
+    TEST_CHECK(sm.saveTabsSession(tabs, 1));
     std::vector<TabRecord> loaded;
     int64_t activeId = 0;
-    assert(sm.loadTabsSession(loaded, activeId));
-    assert(loaded.size() == 1);
-    assert(loaded[0].url == "https://duckduckgo.com/");
-    assert(activeId == 1);
+    TEST_CHECK(sm.loadTabsSession(loaded, activeId));
+    TEST_CHECK(loaded.size() == 1);
+    TEST_CHECK(loaded[0].url == "https://duckduckgo.com/");
+    TEST_CHECK(activeId == 1);
 
     // 6. Selective clearing
-    assert(sm.clearHistory());
-    assert(sm.searchHistory("", 10).empty());
-    assert(!sm.listBookmarks(devFolder).empty()); // bookmarks remain intact
+    TEST_CHECK(sm.clearHistory());
+    TEST_CHECK(sm.searchHistory("", 10).empty());
+    TEST_CHECK(!sm.listBookmarks(devFolder).empty()); // bookmarks remain intact
 
     sm.close();
     std::remove(dbPath);

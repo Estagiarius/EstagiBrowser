@@ -2,7 +2,7 @@
 
 ## 1. Suíte de Testes Automatizados no Host Linux (`x86_64`)
 
-Executada via `./scripts/build-host.sh` (`cmake` + `ctest --output-on-failure`), validando **7 suítes** independentes antes da geração do pacote ARMv7:
+Executada via `./scripts/build-host.sh` (`cmake` + `ctest --output-on-failure`), validando **9 suítes** independentes (com verificação `TEST_CHECK` sempre ativa) antes da geração do pacote ARMv7:
 
 | ID | Executável CTest | Cobertura Principal |
 | :--- | :--- | :--- |
@@ -13,6 +13,8 @@ Executada via `./scripts/build-host.sh` (`cmake` + `ctest --output-on-failure`),
 | **T05** | `test_content_blocker` | Regras hosts (`0.0.0.0`), Adblock (`\|\|dom^`), exceções (`@@\|\|dom^`), correspondência por subdomínio e contadores (`RF10`). |
 | **T06** | `test_shortcut_controller` | Mapeamento QWERTY fora de foco, bloqueio estrito durante `pageInputFocused` e `uiInputFocused`, e prioridade invariável de `Esc` (`RF11`, `RTA06`). |
 | **T07** | `test_ipc_e2e_supervisor` | Integração real via UDS com processo filho `estagibrowser_engine_mock`: handshake, navegação + progresso, múltiplas abas, alternância de foco, AdBlock, download gravado em disco, modo privado, ping/pong e recuperação limpa após `SIGKILL` (`RNF07`). |
+| **T08** | `test_chromium_ipc_bridge` | Compila e testa diretamente `QnxIpcBridge` (`engine/chromium_qnx/`) sobre UDS para todos os comandos/eventos + filtro AdBlock + idempotência do script `apply_estagibrowser_integration.py`. |
+| **T09** | `test_qml_static_validator` | Valida todas as views QML Cascades 1.4 (`ui/assets/*.qml`) contra propriedades inválidas e valida 100% dos membros `browserApp.*` e `viewportCtrl.*` em C++ (`scripts/validate-qml.py`). |
 
 ---
 
@@ -24,10 +26,10 @@ Executado via `./scripts/build-bb10.sh` dentro de `ghcr.io/zsavajji/bb10-cxx20:l
 - Gera `build/bb10/engine/content_shell_stub` (`ELF 32-bit LSB executable, ARM, EABI5`), que abre uma `SCREEN_CHILD_WINDOW` real via `libscreen` acoplada ao `windowGroup` do Cascades.
 
 ### 2.2 Motor Chromium 120 QNX (`content_shell`)
-Pipeline completo automatizado em `scripts/build-chromium-qnx.sh` + `docker/Dockerfile.chromium-qnx` + `engine/chromium_qnx/`:
-- Requer host Linux `x86_64` com QNX SDP / sysroot ARMv7, `depot_tools`, Clang 17, LLD 17, `patchelf`, ~80 GB de disco e >= 16 GB de RAM recomendados para linkagem LTO/LLD.
-- Faz checkout do commit base `ad76543128c308a9afdfc1ecf5b3f714886446c1`, aplica os patches em `engine/chromium_qnx/patches/`, configura `out/qnx-arm/args.gn`, redireciona a linkagem via `engine/chromium_qnx/build/ld-wrapper.sh` (`ld.lld-17`), compila `content_shell`, aplica `patchelf` (`ldqnx.so.2`) e posiciona binário + `.pak`/`icudtl.dat`/`snapshot_blob.bin` em `third_party/chromium-prebuilt/`.
-- Quando `third_party/chromium-prebuilt/content_shell` está presente, `./scripts/package-bar.sh` o empacota automaticamente e o `EngineSupervisor` o seleciona com prioridade sobre `content_shell_stub`.
+Pipeline completo automatizado em `scripts/build-chromium-qnx.sh` + `docker/Dockerfile.chromium-qnx` (baseado em `sw7ft/bb10-gcc9:latest`) + `engine/chromium_qnx/`:
+- Requer host Linux `x86_64` com `depot_tools`, Clang 17, LLD 17, `patchelf`, ~65–80 GB livres em disco e >= 16 GB de RAM recomendados para linkagem LTO/LLD.
+- Faz checkout do commit base `ad76543128c308a9afdfc1ecf5b3f714886446c1`, aplica o port base QNX (`sw7ft/chromium-for-bb10`), executa `engine/chromium_qnx/apply_estagibrowser_integration.py`, configura `out/qnx-arm/args.gn` + `ld-wrapper.sh` (`ld.lld-17`), compila `content_shell`, verifica interpretador ELF `/usr/lib/ldqnx.so.2` via `patchelf` e posiciona binário, ativos `.pak`/`icudtl.dat`/`snapshot_blob.bin` e runtimes C++ seguros (`libstdc++.so.6`, `libgcc_s.so.1`, `libm.so.2` — nunca `ldqnx.so.2`) em `third_party/chromium-prebuilt/`.
+- Quando `third_party/chromium-prebuilt/content_shell` está presente, `./scripts/package-bar.sh` o empacota automaticamente e o `EngineSupervisor` o seleciona com prioridade sobre `content_shell_stub` (com fallback automático para `--disable-gpu` se EGL falhar nos primeiros 8 s).
 
 ---
 

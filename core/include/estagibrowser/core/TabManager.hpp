@@ -30,6 +30,7 @@ struct TabRecord {
     bool isPlayingMedia;
     bool hasActiveDownload;
     bool isSpeedDial;
+    bool engineAlive;
     int scrollY;
     uint64_t lastActiveSeq;
 
@@ -47,6 +48,7 @@ struct TabRecord {
           isPlayingMedia(false),
           hasActiveDownload(false),
           isSpeedDial(true),
+          engineAlive(false),
           scrollY(0),
           lastActiveSeq(0) {}
 };
@@ -70,6 +72,7 @@ public:
     const std::vector<TabRecord>& tabs() const { return tabs_; }
 
     bool markDiscarded(int64_t tabId);
+    void markAllEngineDead();
     bool restoreTabRecord(const TabRecord& saved);
 
     // Returns eligible background live tab IDs sorted from least recently used to most recent.

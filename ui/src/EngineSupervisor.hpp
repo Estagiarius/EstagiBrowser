@@ -45,6 +45,7 @@ public:
     bool isEngineRunning() const { return m_childPid > 0; }
     bool isEngineConnected() const { return m_connected; }
     bool isEngineCrashed() const { return m_crashed; }
+    bool isSoftwareFallbackActive() const { return m_autoFallbackSoftware; }
     QString engineMode() const { return m_engineMode; }
     QString gpuBackend() const { return m_gpuBackend; }
     QString crashMessage() const { return m_crashMessage; }
@@ -56,6 +57,7 @@ signals:
     void engineReady(const QString& engineMode, const QString& gpuBackend, bool windowAttached);
     void messageReceived(const QString& type, qint64 tabId, const QVariantMap& payload);
     void engineCrashed(const QString& reason);
+    void gpuFallbackTriggered();
     void rssUpdated(qint64 uiRssKb, qint64 engineRssKb);
 
 private slots:
@@ -77,9 +79,13 @@ private:
     qint64 m_childPid;
     qint64 m_seq;
     qint64 m_engineRssKb;
+    qint64 m_startMs;
     bool m_connected;
     bool m_crashed;
     bool m_stopping;
+    bool m_useChromium;
+    bool m_forceSoftwareGpu;
+    bool m_autoFallbackSoftware;
     bool m_desktopUaDefault;
     bool m_adblockEnabled;
     int m_viewW;

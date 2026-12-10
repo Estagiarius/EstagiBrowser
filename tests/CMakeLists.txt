@@ -29,3 +29,21 @@ target_compile_definitions(test_ipc_e2e_supervisor PRIVATE
 )
 add_dependencies(test_ipc_e2e_supervisor estagibrowser_engine_mock)
 add_test(NAME test_ipc_e2e_supervisor COMMAND test_ipc_e2e_supervisor)
+
+add_executable(test_chromium_ipc_bridge
+    test_chromium_ipc_bridge.cpp
+    "${CMAKE_SOURCE_DIR}/engine/chromium_qnx/src/content/shell/browser/qnx_ipc_bridge.cc"
+)
+target_include_directories(test_chromium_ipc_bridge PRIVATE
+    "${CMAKE_SOURCE_DIR}/engine/chromium_qnx/src"
+)
+target_link_libraries(test_chromium_ipc_bridge PRIVATE estagibrowser_core)
+target_compile_definitions(test_chromium_ipc_bridge PRIVATE
+    INTEGRATION_SCRIPT_PATH="${CMAKE_SOURCE_DIR}/engine/chromium_qnx/apply_estagibrowser_integration.py"
+)
+add_test(NAME test_chromium_ipc_bridge COMMAND test_chromium_ipc_bridge)
+
+find_package(Python3 COMPONENTS Interpreter REQUIRED)
+add_test(NAME test_qml_static_validator
+    COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/scripts/validate-qml.py" "${CMAKE_SOURCE_DIR}"
+)

@@ -5,7 +5,7 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 BUILD_DIR="${ROOT}/build/host"
 
 cmake -S "${ROOT}" -B "${BUILD_DIR}" \
-    -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+    -DCMAKE_BUILD_TYPE=Debug \
     -DESTAGIBROWSER_BUILD_CORE=ON \
     -DESTAGIBROWSER_BUILD_ENGINE_MOCK=ON \
     -DESTAGIBROWSER_BUILD_ENGINE_STUB=OFF \

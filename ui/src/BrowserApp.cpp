@@ -22,8 +22,10 @@
 
 #include <QDir>
 #include <QEvent>
+#include <QFile>
 #include <QFileInfo>
 #include <QKeyEvent>
+#include <QTimer>
 #include <QtDeclarative/QDeclarativeError>
 
 #include <fcntl.h>
@@ -52,6 +54,27 @@ QString resolveAssetsRoot() {
     return "app/native/assets";
 }
 
+QString resolveAppDataDir() {
+    QString home = QString::fromUtf8(::getenv("HOME") ? ::getenv("HOME") : "");
+    if (home.isEmpty()) home = QDir::homePath();
+    return home;
+}
+
+void removeDirRecursive(const QString& dirPath) {
+    QDir dir(dirPath);
+    if (!dir.exists()) return;
+    QFileInfoList entries = dir.entryInfoList(QDir::NoDotAndDotDot | QDir::System | QDir::Hidden | QDir::AllDirs | QDir::Files);
+    for (int i = 0; i < entries.size(); ++i) {
+        QFileInfo info = entries.at(i);
+        if (info.isDir()) {
+            removeDirRecursive(info.absoluteFilePath());
+        } else {
+            QFile::remove(info.absoluteFilePath());
+        }
+    }
+    dir.rmdir(dirPath);
+}
+
 } // namespace
 
 BrowserApp::BrowserApp(Application* app)
@@ -60,9 +83,12 @@ BrowserApp::BrowserApp(Application* app)
       m_supervisor(new EngineSupervisor(this)),
       m_viewport(new ForeignViewportController(this)),
       m_platform(new PlatformIntegration(app, this)),
+      m_toastTimer(new QTimer(this)),
       m_searchEngine(SearchDuckDuckGo),
       m_customSearchUrl("https://duckduckgo.com/?q={query}"),
       m_graphicsMode("auto"),
+      m_toastVisible(false),
+      m_contextMenuVisible(false),
       m_defaultDesktopUa(false),
       m_retractBarsOnScroll(true),
       m_notifyDownloads(true),
@@ -83,6 +109,10 @@ BrowserApp::BrowserApp(Application* app)
       m_speedDialModel(new ArrayDataModel(this)),
       m_adblockRulesModel(new ArrayDataModel(this)) {
 
+    m_toastTimer->setSingleShot(true);
+    m_toastTimer->setInterval(2800);
+    connect(m_toastTimer, SIGNAL(timeout()), this, SLOT(onHideToastTimeout()));
+
     loadSettingsAndData();
     loadAdblockRules();
 
@@ -99,6 +129,8 @@ BrowserApp::BrowserApp(Application* app)
             this, SLOT(onEngineMessage(QString, qint64, QVariantMap)));
     connect(m_supervisor, SIGNAL(engineCrashed(QString)),
             this, SLOT(onEngineCrashed(QString)));
+    connect(m_supervisor, SIGNAL(gpuFallbackTriggered()),
+            this, SLOT(onGpuFallbackTriggered()));
     connect(m_supervisor, SIGNAL(rssUpdated(qint64, qint64)),
             this, SLOT(onRssUpdated(qint64, qint64)));
     connect(m_supervisor, SIGNAL(stateChanged()),
@@ -161,9 +193,22 @@ BrowserApp::~BrowserApp() {
     m_storage.close();
 }
 
+void BrowserApp::showToastInternal(const QString& text) {
+    m_toastText = text;
+    m_toastVisible = true;
+    m_toastTimer->start();
+    emit toastStateChanged();
+    emit toastMessage(text);
+}
+
+void BrowserApp::onHideToastTimeout() {
+    if (!m_toastVisible) return;
+    m_toastVisible = false;
+    emit toastStateChanged();
+}
+
 void BrowserApp::loadSettingsAndData() {
-    QString home = QString::fromUtf8(::getenv("HOME") ? ::getenv("HOME") : "");
-    if (home.isEmpty()) home = QDir::homePath();
+    QString home = resolveAppDataDir();
     QDir().mkpath(home);
     QString dbPath = home + "/estagibrowser.db";
 
@@ -183,7 +228,6 @@ void BrowserApp::loadSettingsAndData() {
         m_ramGovernor.setHardLimitMb(hardMb);
         m_ramGovernor.setMaxLiveTabs(maxTabs);
 
-        // Seed starter bookmarks if completely empty
         if (m_storage.listBookmarks(0).empty()) {
             m_storage.addBookmark(1, "DuckDuckGo", "https://duckduckgo.com/", true);
             m_storage.addBookmark(1, "Wikipedia", "https://pt.wikipedia.org/", true);
@@ -247,6 +291,7 @@ void BrowserApp::ensureEngineTabLive(TabRecord* tab) {
     if (!tab || tab->isSpeedDial) return;
     if (!m_supervisor->isEngineConnected()) return;
     tab->isDiscarded = false;
+    tab->engineAlive = true;
     m_supervisor->sendMessage(IpcProtocol::makeTabCreate(
         m_supervisor->nextSeq(),
         tab->id,
@@ -355,7 +400,7 @@ void BrowserApp::navigateToInput(const QString& input) {
     std::string matched;
     if (m_blocker.shouldBlockUrl(res.resolvedUrl, &matched)) {
         emit adblockCountChanged();
-        emit toastMessage(QString("Bloqueado pelo filtro: %1").arg(QString::fromUtf8(matched.c_str())));
+        showToastInternal(QString("Bloqueado pelo filtro: %1").arg(QString::fromUtf8(matched.c_str())));
         return;
     }
 
@@ -370,9 +415,15 @@ void BrowserApp::navigateToInput(const QString& input) {
 
     ensureEngineStarted();
     if (m_supervisor->isEngineConnected()) {
-        m_supervisor->sendMessage(IpcProtocol::makeTabCreate(
-            m_supervisor->nextSeq(), tab->id, tab->url,
-            tab->desktopUserAgent, tab->isPrivate, tab->zoomFactor));
+        if (!tab->engineAlive) {
+            tab->engineAlive = true;
+            m_supervisor->sendMessage(IpcProtocol::makeTabCreate(
+                m_supervisor->nextSeq(), tab->id, tab->url,
+                tab->desktopUserAgent, tab->isPrivate, tab->zoomFactor));
+        } else {
+            m_supervisor->sendMessage(IpcProtocol::makeNavigate(
+                m_supervisor->nextSeq(), tab->id, tab->url));
+        }
     }
 
     emit activeTabChanged();
@@ -437,7 +488,6 @@ void BrowserApp::createNewTab(bool isPrivate, const QString& url) {
     int64_t tid = m_tabs.createTab(initialUrl, isPrivate, m_defaultDesktopUa, 1.0);
     TabRecord* tab = m_tabs.findTab(tid);
 
-    // Enforce max_live_tabs limit immediately
     std::vector<int64_t> lru = m_tabs.lruDiscardCandidates();
     int excess = m_tabs.liveTabsCount() - m_ramGovernor.config().maxLiveTabs;
     for (int i = 0; i < excess && i < static_cast<int>(lru.size()); ++i) {
@@ -445,10 +495,11 @@ void BrowserApp::createNewTab(bool isPrivate, const QString& url) {
         m_supervisor->sendMessage(IpcProtocol::makeTabDiscard(m_supervisor->nextSeq(), lru[i]));
     }
 
-    if (tab && !tab->isSpeedDial && m_supervisor->isEngineConnected()) {
-        m_supervisor->sendMessage(IpcProtocol::makeTabCreate(
-            m_supervisor->nextSeq(), tab->id, tab->url,
-            tab->desktopUserAgent, tab->isPrivate, tab->zoomFactor));
+    if (tab && !tab->isSpeedDial) {
+        ensureEngineStarted();
+        if (m_supervisor->isEngineConnected()) {
+            ensureEngineTabLive(tab);
+        }
     }
 
     m_barsHidden = false;
@@ -465,7 +516,7 @@ void BrowserApp::switchToTab(int tabId) {
     if (!m_tabs.switchTo(static_cast<int64_t>(tabId), &needsRestore)) return;
     TabRecord* tab = m_tabs.activeTab();
     if (tab && !tab->isSpeedDial && m_supervisor->isEngineConnected()) {
-        if (needsRestore) {
+        if (needsRestore || !tab->engineAlive) {
             ensureEngineTabLive(tab);
         } else {
             m_supervisor->sendMessage(IpcProtocol::makeTabSwitch(
@@ -489,7 +540,7 @@ void BrowserApp::closeTab(int tabId) {
     } else {
         TabRecord* act = m_tabs.activeTab();
         if (act && !act->isSpeedDial) {
-            if (act->isDiscarded) ensureEngineTabLive(act);
+            if (act->isDiscarded || !act->engineAlive) ensureEngineTabLive(act);
             else m_supervisor->sendMessage(IpcProtocol::makeTabSwitch(
                 m_supervisor->nextSeq(), act->id, act->desktopUserAgent, act->zoomFactor));
         }
@@ -502,7 +553,7 @@ void BrowserApp::closeTab(int tabId) {
 
 void BrowserApp::discardTab(int tabId) {
     if (static_cast<int64_t>(tabId) == m_tabs.activeTabId()) {
-        emit toastMessage("Nao e possivel descartar a aba em exibicao.");
+        showToastInternal("Nao e possivel descartar a aba em exibicao.");
         return;
     }
     if (m_tabs.markDiscarded(static_cast<int64_t>(tabId))) {
@@ -521,7 +572,7 @@ void BrowserApp::toggleDesktopMode() {
     emit activeTabChanged();
     refreshTabsModel();
     persistSession();
-    emit toastMessage(tab->desktopUserAgent ? "User-Agent: Desktop ativado" : "User-Agent: Mobile Q5 ativado");
+    showToastInternal(tab->desktopUserAgent ? "User-Agent: Desktop ativado" : "User-Agent: Mobile Q5 ativado");
 }
 
 void BrowserApp::zoomIn() {
@@ -585,10 +636,10 @@ void BrowserApp::toggleCurrentBookmark() {
                 m_storage.deleteBookmark(all[i].id);
             }
         }
-        emit toastMessage("Favorito removido.");
+        showToastInternal("Favorito removido.");
     } else {
         m_storage.addBookmark(m_selectedFolderId, tab->title, tab->url, false);
-        emit toastMessage("Adicionado aos favoritos.");
+        showToastInternal("Adicionado aos favoritos.");
     }
     emit activeTabChanged();
     refreshBookmarksModels();
@@ -631,7 +682,7 @@ void BrowserApp::deleteHistoryEntry(int id) {
 void BrowserApp::clearHistory() {
     m_storage.clearHistory();
     refreshHistoryModel(m_lastHistoryQuery);
-    emit toastMessage("Historico limpo.");
+    showToastInternal("Historico limpo.");
 }
 
 void BrowserApp::clearBrowsingData(bool cache, bool cookies, bool history, bool session) {
@@ -642,11 +693,21 @@ void BrowserApp::clearBrowsingData(bool cache, bool cookies, bool history, bool 
     if (session) {
         m_storage.clearTabsSession();
     }
-    if (cache || cookies) {
+    QString profileDir = resolveAppDataDir() + "/chromium_profile";
+    if (cache) {
+        removeDirRecursive(profileDir + "/Cache");
+        removeDirRecursive(profileDir + "/Code Cache");
+    }
+    if (cookies) {
+        QFile::remove(profileDir + "/Cookies");
+        QFile::remove(profileDir + "/Cookies-journal");
+        removeDirRecursive(profileDir + "/Local Storage");
+    }
+    if ((cache || cookies) && m_supervisor->isEngineConnected()) {
         m_supervisor->sendMessage(IpcProtocol::makeClearBrowsingData(
             m_supervisor->nextSeq(), cache, cookies, cookies));
     }
-    emit toastMessage("Dados selecionados limpos.");
+    showToastInternal("Dados selecionados limpos.");
 }
 
 void BrowserApp::pauseDownload(const QString& id) {
@@ -693,11 +754,56 @@ void BrowserApp::copyCurrentUrl() {
     TabRecord* tab = m_tabs.activeTab();
     if (!tab || tab->isSpeedDial) return;
     m_platform->copyToClipboard(QString::fromUtf8(tab->url.c_str()));
-    emit toastMessage("URL copiada para a area de transferencia.");
+    showToastInternal("URL copiada para a area de transferencia.");
+}
+
+void BrowserApp::pasteToPage() {
+    TabRecord* tab = m_tabs.activeTab();
+    if (!tab || tab->isSpeedDial || !m_supervisor->isEngineConnected()) return;
+    QString text = m_platform->readFromClipboard();
+    if (text.isEmpty()) {
+        showToastInternal("Area de transferencia vazia.");
+        return;
+    }
+    m_supervisor->sendMessage(IpcProtocol::makeClipboardPaste(
+        m_supervisor->nextSeq(), tab->id, text.toUtf8().constData()));
 }
 
 QString BrowserApp::clipboardText() const {
     return m_platform->readFromClipboard();
+}
+
+void BrowserApp::dismissContextMenu() {
+    if (!m_contextMenuVisible) return;
+    m_contextMenuVisible = false;
+    m_contextLinkUrl.clear();
+    m_contextSelectionText.clear();
+    emit contextMenuChanged();
+}
+
+void BrowserApp::openContextLinkInNewTab() {
+    QString link = m_contextLinkUrl;
+    dismissContextMenu();
+    if (!link.isEmpty()) {
+        createNewTab(isPrivateTab(), link);
+    }
+}
+
+void BrowserApp::copyContextLink() {
+    QString text = !m_contextLinkUrl.isEmpty() ? m_contextLinkUrl : m_contextSelectionText;
+    dismissContextMenu();
+    if (!text.isEmpty()) {
+        m_platform->copyToClipboard(text);
+        showToastInternal("Copiado para a area de transferencia.");
+    }
+}
+
+void BrowserApp::shareContextLink() {
+    QString url = m_contextLinkUrl;
+    dismissContextMenu();
+    if (!url.isEmpty()) {
+        m_platform->shareUrl(url, "");
+    }
 }
 
 void BrowserApp::addCustomAdblockRule(const QString& pattern) {
@@ -805,6 +911,7 @@ void BrowserApp::exitFullscreen() {
 }
 
 void BrowserApp::restartEngine() {
+    m_tabs.markAllEngineDead();
     m_engineStarted = false;
     ensureEngineStarted();
 }
@@ -821,6 +928,7 @@ bool BrowserApp::eventFilter(QObject* watched, QEvent* event) {
 
         switch (act) {
             case ActionEscape:
+                if (m_contextMenuVisible) { dismissContextMenu(); return true; }
                 if (m_findBarVisible) { closeFindInPage(); return true; }
                 if (m_fullscreen) { exitFullscreen(); return true; }
                 if (m_shortcuts.isPageInputFocused() && tab) {
@@ -880,6 +988,14 @@ bool BrowserApp::eventFilter(QObject* watched, QEvent* event) {
                 if (tab && !tab->isSpeedDial && tab->canGoBack) { goBack(); return true; }
                 break;
             case ActionPassThrough:
+                // Forward UTF-8 composed text (PT-BR accents) to focused web input field (RTA06 / CA-04)
+                if (m_shortcuts.isPageInputFocused() && !m_shortcuts.isUiInputFocused() &&
+                    tab && !tab->isSpeedDial && !ke->text().isEmpty() &&
+                    m_supervisor->isEngineConnected()) {
+                    m_supervisor->sendMessage(IpcProtocol::makeTextInput(
+                        m_supervisor->nextSeq(), tab->id, ke->text().toUtf8().constData()));
+                }
+                break;
             case ActionNone:
             default:
                 break;
@@ -962,6 +1078,13 @@ void BrowserApp::onEngineMessage(const QString& type, qint64 tabId, const QVaria
         m_findActiveMatch = payload.value("active_match", 0).toInt();
         m_findTotalMatches = payload.value("total_matches", 0).toInt();
         emit uiStateChanged();
+    } else if (type == "context_menu_requested") {
+        m_contextLinkUrl = payload.value("link_url").toString();
+        m_contextSelectionText = payload.value("selection_text").toString();
+        if (!m_contextLinkUrl.isEmpty() || !m_contextSelectionText.isEmpty()) {
+            m_contextMenuVisible = true;
+            emit contextMenuChanged();
+        }
     } else if (type == "download_requested") {
         DownloadItem d;
         d.id = payload.value("download_id").toString().toUtf8().constData();
@@ -975,7 +1098,7 @@ void BrowserApp::onEngineMessage(const QString& type, qint64 tabId, const QVaria
         if (tab) tab->hasActiveDownload = true;
         m_storage.upsertDownload(d);
         refreshDownloadsModel();
-        emit toastMessage(QString("Baixando: %1").arg(QString::fromUtf8(d.filename.c_str())));
+        showToastInternal(QString("Baixando: %1").arg(QString::fromUtf8(d.filename.c_str())));
     } else if (type == "download_progress") {
         std::string did = payload.value("download_id").toString().toUtf8().constData();
         int64_t recvB = payload.value("received_bytes", 0).toLongLong();
@@ -994,10 +1117,11 @@ void BrowserApp::onEngineMessage(const QString& type, qint64 tabId, const QVaria
         if (m_notifyDownloads) {
             m_platform->notifyDownloadComplete(QFileInfo(targetPath).fileName(), ok);
         }
-        emit toastMessage(ok ? QString("Concluido: %1").arg(QFileInfo(targetPath).fileName())
+        showToastInternal(ok ? QString("Concluido: %1").arg(QFileInfo(targetPath).fileName())
                              : QString("Falha no download"));
     } else if (type == "clipboard_copy") {
         m_platform->copyToClipboard(payload.value("text").toString());
+        showToastInternal("Texto copiado.");
     } else if (type == "fullscreen_changed") {
         m_fullscreen = payload.value("fullscreen", false).toBool();
         m_barsHidden = m_fullscreen;
@@ -1020,10 +1144,17 @@ void BrowserApp::onEngineMessage(const QString& type, qint64 tabId, const QVaria
 }
 
 void BrowserApp::onEngineCrashed(const QString& /*reason*/) {
+    m_tabs.markAllEngineDead();
     m_shortcuts.setPageInputFocused(false);
     m_platform->setMediaVolumeCaptureEnabled(false);
     emit engineStateChanged();
     emit uiStateChanged();
+}
+
+void BrowserApp::onGpuFallbackTriggered() {
+    m_tabs.markAllEngineDead();
+    showToastInternal("Alternando para Skia CPU (fallback EGL -> software).");
+    emit engineStateChanged();
 }
 
 void BrowserApp::onRssUpdated(qint64 uiRssKb, qint64 engineRssKb) {

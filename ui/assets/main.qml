@@ -1,25 +1,9 @@
 import bb.cascades 1.4
-import QtQuick 1.0
 
 Page {
     id: rootPage
 
     property bool showMoreMenu: false
-    property string toastBannerText: ""
-    property bool toastBannerVisible: false
-
-    Timer {
-        id: toastTimer
-        interval: 2600
-        repeat: false
-        onTriggered: rootPage.toastBannerVisible = false
-    }
-
-    function showToast(msg) {
-        toastBannerText = msg
-        toastBannerVisible = true
-        toastTimer.restart()
-    }
 
     onCreationCompleted: {
         browserApp.focusAddressBarRequested.connect(function() {
@@ -46,9 +30,12 @@ Page {
             browserApp.setSheetOpen(true)
             downloadsSheet.open()
         })
-        browserApp.toastMessage.connect(function(msg) {
-            rootPage.showToast(msg)
+        browserApp.activeTabChanged.connect(function() {
+            if (!urlField.focused) {
+                urlField.text = browserApp.currentUrl
+            }
         })
+        urlField.text = browserApp.currentUrl
     }
 
     Container {
@@ -75,7 +62,6 @@ Page {
                 horizontalAlignment: HorizontalAlignment.Fill
                 layout: StackLayout { orientation: LayoutOrientation.LeftToRight }
 
-                // Indicador de seguranca HTTPS / Privado
                 Button {
                     preferredWidth: 58
                     preferredHeight: 64
@@ -83,7 +69,9 @@ Page {
                           (browserApp.securityState === "secure" ? "TLS" :
                           (browserApp.securityState === "cert_error" ? "!" : "i"))
                     onClicked: {
-                        rootPage.showToast(browserApp.securityDetail !== "" ? browserApp.securityDetail : ("Estado: " + browserApp.securityState))
+                        if (browserApp.securityDetail !== "") {
+                            browserApp.copyCurrentUrl()
+                        }
                     }
                     verticalAlignment: VerticalAlignment.Center
                 }
@@ -92,7 +80,6 @@ Page {
                     id: urlField
                     layoutProperties: StackLayoutProperties { spaceQuota: 1 }
                     hintText: "Buscar no DuckDuckGo ou URL..."
-                    text: browserApp.currentUrl
                     inputMode: TextFieldInputMode.Url
                     input.submitKey: SubmitKey.Go
                     input.onSubmitted: {
@@ -131,7 +118,7 @@ Page {
                 }
             }
 
-            // Barra de progresso fina (4 px)
+            // Barra de progresso fina (6 px)
             ProgressIndicator {
                 visible: browserApp.isLoading && !browserApp.isSpeedDial
                 fromValue: 0
@@ -305,6 +292,13 @@ Page {
             }
             Button {
                 horizontalAlignment: HorizontalAlignment.Fill
+                text: "Colar na Pagina"
+                topMargin: 6
+                enabled: !browserApp.isSpeedDial
+                onClicked: { browserApp.pasteToPage(); rootPage.showMoreMenu = false }
+            }
+            Button {
+                horizontalAlignment: HorizontalAlignment.Fill
                 text: "Copiar URL / Compartilhar"
                 topMargin: 6
                 enabled: !browserApp.isSpeedDial
@@ -347,6 +341,52 @@ Page {
             }
         }
 
+        // Menu de contexto de link/selecao (RTA05 / RF12)
+        Container {
+            visible: browserApp.contextMenuVisible
+            horizontalAlignment: HorizontalAlignment.Center
+            verticalAlignment: VerticalAlignment.Center
+            preferredWidth: 520
+            background: Color.create("#1E3246")
+            topPadding: 14
+            bottomPadding: 14
+            leftPadding: 14
+            rightPadding: 14
+
+            Label {
+                text: browserApp.contextLinkUrl !== "" ? browserApp.contextLinkUrl : browserApp.contextSelectionText
+                textStyle.color: Color.create("#6FC3DF")
+                textStyle.fontSize: FontSize.Small
+                multiline: true
+                bottomMargin: 10
+            }
+            Button {
+                visible: browserApp.contextLinkUrl !== ""
+                horizontalAlignment: HorizontalAlignment.Fill
+                text: "Abrir link em nova aba"
+                onClicked: browserApp.openContextLinkInNewTab()
+            }
+            Button {
+                horizontalAlignment: HorizontalAlignment.Fill
+                text: "Copiar link / texto"
+                topMargin: 6
+                onClicked: browserApp.copyContextLink()
+            }
+            Button {
+                visible: browserApp.contextLinkUrl !== ""
+                horizontalAlignment: HorizontalAlignment.Fill
+                text: "Compartilhar link"
+                topMargin: 6
+                onClicked: browserApp.shareContextLink()
+            }
+            Button {
+                horizontalAlignment: HorizontalAlignment.Fill
+                text: "Fechar"
+                topMargin: 6
+                onClicked: browserApp.dismissContextMenu()
+            }
+        }
+
         // Botao discreto para restaurar barras quando ocultas
         Button {
             visible: browserApp.barsHidden || browserApp.isFullscreen
@@ -362,9 +402,9 @@ Page {
             }
         }
 
-        // Toast leve no topo
+        // Toast leve no topo (controlado por QTimer C++)
         Container {
-            visible: rootPage.toastBannerVisible
+            visible: browserApp.toastVisible
             horizontalAlignment: HorizontalAlignment.Center
             verticalAlignment: VerticalAlignment.Top
             topMargin: 92
@@ -374,7 +414,7 @@ Page {
             bottomPadding: 8
             background: Color.create("#007EA7")
             Label {
-                text: rootPage.toastBannerText
+                text: browserApp.toastText
                 textStyle.color: Color.White
                 textStyle.fontSize: FontSize.Small
                 multiline: true

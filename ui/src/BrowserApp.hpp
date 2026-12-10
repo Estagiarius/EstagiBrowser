@@ -21,6 +21,7 @@
 #include <QVariantMap>
 
 class QEvent;
+class QTimer;
 class EngineSupervisor;
 class ForeignViewportController;
 class PlatformIntegration;
@@ -51,6 +52,12 @@ class BrowserApp : public QObject {
     Q_PROPERTY(int findActiveMatch READ findActiveMatch NOTIFY uiStateChanged)
     Q_PROPERTY(int findTotalMatches READ findTotalMatches NOTIFY uiStateChanged)
     Q_PROPERTY(bool pageInputFocused READ pageInputFocused NOTIFY uiStateChanged)
+
+    Q_PROPERTY(QString toastText READ toastText NOTIFY toastStateChanged)
+    Q_PROPERTY(bool toastVisible READ toastVisible NOTIFY toastStateChanged)
+    Q_PROPERTY(bool contextMenuVisible READ contextMenuVisible NOTIFY contextMenuChanged)
+    Q_PROPERTY(QString contextLinkUrl READ contextLinkUrl NOTIFY contextMenuChanged)
+    Q_PROPERTY(QString contextSelectionText READ contextSelectionText NOTIFY contextMenuChanged)
 
     Q_PROPERTY(bool engineCrashed READ engineCrashed NOTIFY engineStateChanged)
     Q_PROPERTY(QString engineMode READ engineMode NOTIFY engineStateChanged)
@@ -106,6 +113,12 @@ public:
     int findActiveMatch() const { return m_findActiveMatch; }
     int findTotalMatches() const { return m_findTotalMatches; }
     bool pageInputFocused() const { return m_shortcuts.isPageInputFocused(); }
+
+    QString toastText() const { return m_toastText; }
+    bool toastVisible() const { return m_toastVisible; }
+    bool contextMenuVisible() const { return m_contextMenuVisible; }
+    QString contextLinkUrl() const { return m_contextLinkUrl; }
+    QString contextSelectionText() const { return m_contextSelectionText; }
 
     bool engineCrashed() const;
     QString engineMode() const;
@@ -177,7 +190,13 @@ public:
 
     Q_INVOKABLE void shareCurrentPage();
     Q_INVOKABLE void copyCurrentUrl();
+    Q_INVOKABLE void pasteToPage();
     Q_INVOKABLE QString clipboardText() const;
+
+    Q_INVOKABLE void dismissContextMenu();
+    Q_INVOKABLE void openContextLinkInNewTab();
+    Q_INVOKABLE void copyContextLink();
+    Q_INVOKABLE void shareContextLink();
 
     Q_INVOKABLE void addCustomAdblockRule(const QString& pattern);
     Q_INVOKABLE void deleteCustomAdblockRule(int id);
@@ -200,6 +219,8 @@ public:
 signals:
     void activeTabChanged();
     void uiStateChanged();
+    void toastStateChanged();
+    void contextMenuChanged();
     void engineStateChanged();
     void tabsChanged();
     void memoryChanged();
@@ -223,12 +244,15 @@ private slots:
     void onEngineReady(const QString& engineMode, const QString& gpuBackend, bool attached);
     void onEngineMessage(const QString& type, qint64 tabId, const QVariantMap& payload);
     void onEngineCrashed(const QString& reason);
+    void onGpuFallbackTriggered();
     void onRssUpdated(qint64 uiRssKb, qint64 engineRssKb);
     void onExternalUrl(const QString& url);
     void onLifecycleStateChanged(const QString& state);
     void onMediaVolumeKey(int delta);
+    void onHideToastTimeout();
 
 private:
+    void showToastInternal(const QString& text);
     void loadSettingsAndData();
     void loadAdblockRules();
     void syncAdblockToEngine();
@@ -246,6 +270,7 @@ private:
     EngineSupervisor* m_supervisor;
     ForeignViewportController* m_viewport;
     PlatformIntegration* m_platform;
+    QTimer* m_toastTimer;
 
     estagibrowser::core::StorageManager m_storage;
     estagibrowser::core::TabManager m_tabs;
@@ -257,6 +282,11 @@ private:
     QString m_customSearchUrl;
     QString m_graphicsMode;
     QString m_securityDetail;
+    QString m_toastText;
+    QString m_contextLinkUrl;
+    QString m_contextSelectionText;
+    bool m_toastVisible;
+    bool m_contextMenuVisible;
     bool m_defaultDesktopUa;
     bool m_retractBarsOnScroll;
     bool m_notifyDownloads;

@@ -5,6 +5,7 @@
  */
 
 #include "estagibrowser/core/ContentBlocker.hpp"
+#include "estagibrowser/core/DownloadUtil.hpp"
 #include "estagibrowser/core/IpcProtocol.hpp"
 #include "estagibrowser/core/IpcTransport.hpp"
 #include "estagibrowser/core/MemoryGovernor.hpp"
@@ -12,9 +13,9 @@
 
 #include <screen/screen.h>
 
-#include <cstdio>
-#include <cstdlib>
-#include <cstring>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 #include <map>
 #include <string>
 #include <unistd.h>
@@ -69,7 +70,7 @@ public:
             destroy();
             return false;
         }
-        paintCanvas(0x16222E);
+        paintCanvas(0x16222E, false);
         return true;
     }
 
@@ -81,10 +82,10 @@ public:
         screen_set_window_property_iv(win_, SCREEN_PROPERTY_SIZE, size);
         screen_set_window_property_iv(win_, SCREEN_PROPERTY_SOURCE_SIZE, size);
         screen_set_window_property_iv(win_, SCREEN_PROPERTY_BUFFER_SIZE, size);
-        paintCanvas(0x16222E);
+        paintCanvas(0x16222E, false);
     }
 
-    void paintCanvas(uint32_t bgRgb) {
+    void paintCanvas(uint32_t bgRgb, bool desktopBanner) {
         if (!win_) return;
         screen_buffer_t buf = NULL;
         if (screen_get_window_property_pv(win_, SCREEN_PROPERTY_RENDER_BUFFERS,
@@ -105,10 +106,11 @@ public:
 
         for (int y = 0; y < height_; ++y) {
             unsigned char* row = base + y * stride;
-            bool isAccent = (y < 4) || (y >= height_ - 4);
-            unsigned char cr = isAccent ? 0x00 : r;
-            unsigned char cg = isAccent ? 0xA8 : g;
-            unsigned char cb = isAccent ? 0xE8 : b;
+            bool isBorder = (y < 4) || (y >= height_ - 4);
+            bool isHeader = desktopBanner && (y >= 8 && y < 14);
+            unsigned char cr = isBorder ? 0x00 : (isHeader ? 0xFF : r);
+            unsigned char cg = isBorder ? 0xA8 : (isHeader ? 0xC4 : g);
+            unsigned char cb = isBorder ? 0xE8 : (isHeader ? 0x4D : b);
             for (int x = 0; x < width_; ++x) {
                 row[x * 4 + 0] = cb;
                 row[x * 4 + 1] = cg;
@@ -153,17 +155,87 @@ struct StubTab {
     std::string url;
     bool desktopUa;
     double zoom;
+    int scrollY;
     std::vector<std::string> history;
     size_t histIndex;
-    StubTab() : id(0), desktopUa(false), zoom(1.0), histIndex(0) {}
+    StubTab() : id(0), desktopUa(false), zoom(1.0), scrollY(0), histIndex(0) {}
 };
+
+void emitPageState(IpcClient& client, int64_t& seq, StubScreenSurface& surface,
+                   ContentBlocker& blocker, StubTab& tab, const std::string& url) {
+    std::string matched;
+    if (blocker.shouldBlockUrl(url, &matched)) {
+        client.sendLine(IpcProtocol::serializeLine(
+            IpcProtocol::makeAdblockHit(seq++, tab.id, matched, url)));
+        surface.paintCanvas(0x3A1D24, tab.desktopUa);
+        client.sendLine(IpcProtocol::serializeLine(
+            IpcProtocol::makeTitleChanged(seq++, tab.id, "Bloqueado (" + matched + ")")));
+        client.sendLine(IpcProtocol::serializeLine(
+            IpcProtocol::makeLoadProgress(seq++, tab.id, 100, false)));
+        return;
+    }
+
+    if (url.find("#download") != std::string::npos) {
+        std::string fname = DownloadUtil::sanitizeFilename("demo_estagibrowser.txt", url);
+        std::string dlDir = DownloadUtil::defaultDownloadDir();
+        std::string target = DownloadUtil::resolveUniquePath(dlDir, fname);
+        std::string mime = DownloadUtil::inferMimeType(fname);
+        std::string dlId = "stub-dl-1";
+        client.sendLine(IpcProtocol::serializeLine(
+            IpcProtocol::makeDownloadRequested(seq++, tab.id, dlId, url, fname, mime, 64, target)));
+        FILE* fp = ::fopen(target.c_str(), "wb");
+        if (fp) {
+            const char* body = "EstagiBrowser BB10 libscreen stub download test.\n";
+            ::fwrite(body, 1, ::strlen(body), fp);
+            ::fclose(fp);
+            client.sendLine(IpcProtocol::serializeLine(
+                IpcProtocol::makeDownloadFinished(seq++, dlId, true, target, mime, "")));
+        } else {
+            client.sendLine(IpcProtocol::serializeLine(
+                IpcProtocol::makeDownloadFinished(seq++, dlId, false, target, mime, "write failed")));
+        }
+        return;
+    }
+
+    if (url.find("#context") != std::string::npos) {
+        client.sendLine(IpcProtocol::serializeLine(
+            IpcProtocol::makeContextMenuRequested(seq++, tab.id, "https://duckduckgo.com/",
+                                                   "", "Link de exemplo", 360, 280)));
+    }
+
+    std::string host = UrlResolver::extractHost(url);
+    bool isHttps = (url.compare(0, 8, "https://") == 0);
+    surface.paintCanvas(isHttps ? 0x102536 : 0x262018, tab.desktopUa);
+    client.sendLine(IpcProtocol::serializeLine(
+        IpcProtocol::makeLoadProgress(seq++, tab.id, 40, true)));
+    client.sendLine(IpcProtocol::serializeLine(
+        IpcProtocol::makeUrlChanged(seq++, tab.id, url, true)));
+    client.sendLine(IpcProtocol::serializeLine(
+        IpcProtocol::makeSecurityState(seq++, tab.id,
+                                       isHttps ? "secure" : "insecure",
+                                       host, "Stub libscreen ativo (compile Chromium 120 via build-chromium-qnx.sh)")));
+    client.sendLine(IpcProtocol::serializeLine(
+        IpcProtocol::makeTitleChanged(seq++, tab.id,
+                                      host.empty() ? url : host + " [Motor Stub]")));
+    client.sendLine(IpcProtocol::serializeLine(
+        IpcProtocol::makeNavState(seq++, tab.id,
+                                  tab.histIndex > 0,
+                                  tab.histIndex + 1 < tab.history.size())));
+    client.sendLine(IpcProtocol::serializeLine(
+        IpcProtocol::makeLoadProgress(seq++, tab.id, 100, false)));
+
+    if (url.find("#focus-input") != std::string::npos) {
+        client.sendLine(IpcProtocol::serializeLine(
+            IpcProtocol::makeInputFocusChanged(seq++, tab.id, true, "text")));
+    }
+}
 
 } // namespace
 
 int main() {
-    const char* envSock = std::getenv("BB10_IPC_SOCKET");
-    const char* envGroup = std::getenv("BB10_WINDOW_GROUP");
-    const char* envWinId = std::getenv("BB10_WINDOW_ID");
+    const char* envSock = ::getenv("BB10_IPC_SOCKET");
+    const char* envGroup = ::getenv("BB10_WINDOW_GROUP");
+    const char* envWinId = ::getenv("BB10_WINDOW_ID");
 
     std::string sockPath = (envSock && envSock[0]) ? envSock : "";
     std::string winGroup = (envGroup && envGroup[0]) ? envGroup : "";
@@ -173,7 +245,6 @@ int main() {
     surface.init(winGroup, winId, 720, 556);
 
     if (sockPath.empty()) {
-        // Standalone diagnostic sleep if invoked without IPC socket
         ::sleep(2);
         return 0;
     }
@@ -220,13 +291,27 @@ int main() {
                 blocker.setEnabled(msg.payload.get("enabled").asBool(true));
                 const JsonValue::Array& doms = msg.payload.get("domains").asArray();
                 for (size_t k = 0; k < doms.size(); ++k) blocker.addRule(doms[k].asString(), false);
+                const JsonValue::Array& excs = msg.payload.get("exceptions").asArray();
+                for (size_t k = 0; k < excs.size(); ++k) blocker.addRule(excs[k].asString(), true);
             } else if (msg.type == "tab_create") {
-                StubTab t;
+                StubTab& t = tabs[msg.tabId];
                 t.id = msg.tabId;
-                t.url = msg.payload.get("url").asString("");
                 t.desktopUa = msg.payload.get("desktop_ua").asBool(false);
                 t.zoom = msg.payload.get("zoom").asDouble(1.0);
-                tabs[t.id] = t;
+                std::string url = msg.payload.get("url").asString("");
+                if (!url.empty() && url != "about:speeddial") {
+                    t.history.clear();
+                    t.history.push_back(url);
+                    t.histIndex = 0;
+                    t.url = url;
+                    emitPageState(client, seq, surface, blocker, t, url);
+                }
+            } else if (msg.type == "tab_switch") {
+                std::map<int64_t, StubTab>::iterator it = tabs.find(msg.tabId);
+                if (it != tabs.end()) {
+                    surface.paintCanvas(it->second.url.compare(0, 8, "https://") == 0 ? 0x102536 : 0x262018,
+                                        it->second.desktopUa);
+                }
             } else if (msg.type == "tab_close") {
                 tabs.erase(msg.tabId);
             } else if (msg.type == "tab_discard") {
@@ -235,39 +320,68 @@ int main() {
                     IpcProtocol::makeTabDiscarded(seq++, msg.tabId, "memory_governor")));
             } else if (msg.type == "navigate") {
                 std::string url = msg.payload.get("url").asString("");
-                std::string matched;
-                if (blocker.shouldBlockUrl(url, &matched)) {
-                    client.sendLine(IpcProtocol::serializeLine(
-                        IpcProtocol::makeAdblockHit(seq++, msg.tabId, matched, url)));
-                    surface.paintCanvas(0x3A1D24);
-                    client.sendLine(IpcProtocol::serializeLine(
-                        IpcProtocol::makeTitleChanged(seq++, msg.tabId, "Bloqueado (" + matched + ")")));
-                    client.sendLine(IpcProtocol::serializeLine(
-                        IpcProtocol::makeLoadProgress(seq++, msg.tabId, 100, false)));
-                    continue;
-                }
                 StubTab& tab = tabs[msg.tabId];
                 tab.id = msg.tabId;
-                if (tab.histIndex + 1 < tab.history.size()) tab.history.resize(tab.histIndex + 1);
+                if (!tab.history.empty() && tab.histIndex + 1 < tab.history.size()) {
+                    tab.history.resize(tab.histIndex + 1);
+                }
                 tab.history.push_back(url);
                 tab.histIndex = tab.history.size() - 1;
                 tab.url = url;
-                std::string host = UrlResolver::extractHost(url);
-
-                surface.paintCanvas(url.compare(0, 8, "https://") == 0 ? 0x102536 : 0x262018);
-                client.sendLine(IpcProtocol::serializeLine(
-                    IpcProtocol::makeUrlChanged(seq++, msg.tabId, url, true)));
-                client.sendLine(IpcProtocol::serializeLine(
-                    IpcProtocol::makeSecurityState(seq++, msg.tabId,
-                                                   url.compare(0, 8, "https://") == 0 ? "secure" : "insecure",
-                                                   host, "Stub libscreen ativo (compile Chromium 120 via build-chromium-qnx.sh)")));
-                client.sendLine(IpcProtocol::serializeLine(
-                    IpcProtocol::makeTitleChanged(seq++, msg.tabId,
-                                                  host.empty() ? url : host + " [Motor Stub]")));
-                client.sendLine(IpcProtocol::serializeLine(
-                    IpcProtocol::makeNavState(seq++, msg.tabId, tab.histIndex > 0, false)));
+                emitPageState(client, seq, surface, blocker, tab, url);
+            } else if (msg.type == "back" || msg.type == "forward") {
+                std::map<int64_t, StubTab>::iterator it = tabs.find(msg.tabId);
+                if (it != tabs.end() && !it->second.history.empty()) {
+                    StubTab& tab = it->second;
+                    if (msg.type == "back" && tab.histIndex > 0) --tab.histIndex;
+                    else if (msg.type == "forward" && tab.histIndex + 1 < tab.history.size()) ++tab.histIndex;
+                    tab.url = tab.history[tab.histIndex];
+                    emitPageState(client, seq, surface, blocker, tab, tab.url);
+                }
+            } else if (msg.type == "reload") {
+                std::map<int64_t, StubTab>::iterator it = tabs.find(msg.tabId);
+                if (it != tabs.end() && !it->second.url.empty()) {
+                    emitPageState(client, seq, surface, blocker, it->second, it->second.url);
+                }
+            } else if (msg.type == "stop") {
                 client.sendLine(IpcProtocol::serializeLine(
                     IpcProtocol::makeLoadProgress(seq++, msg.tabId, 100, false)));
+            } else if (msg.type == "set_zoom") {
+                tabs[msg.tabId].zoom = msg.payload.get("factor").asDouble(1.0);
+            } else if (msg.type == "set_user_agent") {
+                StubTab& tab = tabs[msg.tabId];
+                tab.desktopUa = msg.payload.get("desktop").asBool(false);
+                if (!tab.url.empty()) {
+                    surface.paintCanvas(tab.url.compare(0, 8, "https://") == 0 ? 0x102536 : 0x262018,
+                                        tab.desktopUa);
+                }
+            } else if (msg.type == "find_in_page") {
+                std::string q = msg.payload.get("query").asString("");
+                client.sendLine(IpcProtocol::serializeLine(
+                    IpcProtocol::makeFindResult(seq++, msg.tabId, q.empty() ? 0 : 1, q.empty() ? 0 : 2)));
+            } else if (msg.type == "focus_state") {
+                bool f = msg.payload.get("focused").asBool(false);
+                if (!f) {
+                    client.sendLine(IpcProtocol::serializeLine(
+                        IpcProtocol::makeInputFocusChanged(seq++, msg.tabId, false, "none")));
+                }
+            } else if (msg.type == "key_event") {
+                std::string cmd = msg.payload.get("command").asString("");
+                StubTab& tab = tabs[msg.tabId];
+                int prevY = tab.scrollY;
+                if (cmd == "scroll_top") tab.scrollY = 0;
+                else if (cmd == "scroll_bottom") tab.scrollY = 1000;
+                else if (cmd == "page_down") tab.scrollY += 200;
+                else if (cmd == "page_up") tab.scrollY = tab.scrollY > 200 ? (tab.scrollY - 200) : 0;
+                client.sendLine(IpcProtocol::serializeLine(
+                    IpcProtocol::makeScrollChanged(seq++, msg.tabId, tab.scrollY,
+                                                   tab.scrollY - prevY, tab.scrollY == 0)));
+            } else if (msg.type == "text_input" || msg.type == "clipboard_paste") {
+                std::string txt = msg.payload.get("text").asString("");
+                if (!txt.empty()) {
+                    client.sendLine(IpcProtocol::serializeLine(
+                        IpcProtocol::makeTitleChanged(seq++, msg.tabId, "Texto: " + txt)));
+                }
             }
         }
     }
