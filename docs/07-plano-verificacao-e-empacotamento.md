@@ -27,9 +27,10 @@ Executado via `./scripts/build-bb10.sh` dentro de `ghcr.io/zsavajji/bb10-cxx20:l
 
 ### 2.2 Motor Chromium 120 QNX (`content_shell`)
 Pipeline completo automatizado em `scripts/build-chromium-qnx.sh` + `docker/Dockerfile.chromium-qnx` (baseado em `sw7ft/bb10-gcc9:latest`) + `engine/chromium_qnx/`:
-- Requer host Linux `x86_64` com `depot_tools`, Clang 17, LLD 17, `patchelf`, ~65–80 GB livres em disco e >= 16 GB de RAM recomendados para linkagem LTO/LLD.
+- Requer host Linux `x86_64` com `depot_tools`, Clang 17, LLD 17, `patchelf`, ~65–80 GB livres em disco e >= 16 GB de RAM recomendados para linkagem monolítica (ou >= 8 GB + swap usando `COMPONENT_BUILD=1 LOW_MEM_LINK=1`).
+- Suporta compilação em etapas retomáveis (`STAGED_BUILD=1`, padrão: `base` → `skia` → `v8` → `third_party/blink/renderer/core` → `content_shell`), retomada sem re-sync (`SKIP_SYNC=1`), linkagem de baixa memória (`LOW_MEM_LINK=1`, aplicando `--icf=none` e `--threads=1` no `ld.lld-17`) e modo modular em bibliotecas `.so` (`COMPONENT_BUILD=1`, que copia automaticamente as `.so` para `third_party/chromium-prebuilt/lib/`, excluindo `ldqnx.so*` e `libsafe_strlen.so*`).
 - Faz checkout do commit base `ad76543128c308a9afdfc1ecf5b3f714886446c1`, aplica o port base QNX (`sw7ft/chromium-for-bb10`), executa `engine/chromium_qnx/apply_estagibrowser_integration.py`, configura `out/qnx-arm/args.gn` + `ld-wrapper.sh` (`ld.lld-17`), compila `content_shell`, verifica interpretador ELF `/usr/lib/ldqnx.so.2` via `patchelf` e posiciona binário, ativos `.pak`/`icudtl.dat`/`snapshot_blob.bin` e runtimes C++ seguros (`libstdc++.so.6`, `libgcc_s.so.1`, `libm.so.2` — nunca `ldqnx.so.2`) em `third_party/chromium-prebuilt/`.
-- Quando `third_party/chromium-prebuilt/content_shell` está presente, `./scripts/package-bar.sh` o empacota automaticamente e o `EngineSupervisor` o seleciona com prioridade sobre `content_shell_stub` (com fallback automático para `--disable-gpu` se EGL falhar nos primeiros 8 s).
+- Quando `third_party/chromium-prebuilt/content_shell` está presente, `./scripts/package-bar.sh` o empacota automaticamente (junto com todas as `.so` em `third_party/chromium-prebuilt/lib/`) e o `EngineSupervisor` o seleciona com prioridade sobre `content_shell_stub` (com fallback automático para `--disable-gpu` se EGL falhar nos primeiros 8 s).
 
 ---
 

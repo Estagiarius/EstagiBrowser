@@ -8,8 +8,19 @@ QNX_PORT_REPO="${QNX_PORT_REPO:-https://github.com/sw7ft/chromium-for-bb10.git}"
 OUT_PREBUILT="${ROOT}/third_party/chromium-prebuilt"
 BASE_COMMIT="${CHROMIUM_BASE_COMMIT:-ad76543128c308a9afdfc1ecf5b3f714886446c1}"
 QNX_SYSROOT="${QNX_SYSROOT:-/root/qnx800}"
+COMPONENT_BUILD="${COMPONENT_BUILD:-0}"
+STAGED_BUILD="${STAGED_BUILD:-1}"
+SKIP_SYNC="${SKIP_SYNC:-0}"
+LOW_MEM_LINK="${LOW_MEM_LINK:-auto}"
+BUILD_STAGES="${BUILD_STAGES:-base skia v8 third_party/blink/renderer/core content_shell}"
 MIN_FREE_GB="${MIN_FREE_GB:-65}"
-MIN_RAM_MB="${MIN_RAM_MB:-14000}"
+if [[ "${COMPONENT_BUILD}" == "1" ]]; then
+    MIN_RAM_MB="${MIN_RAM_MB:-7500}"
+    GN_COMPONENT_BUILD="true"
+else
+    MIN_RAM_MB="${MIN_RAM_MB:-14000}"
+    GN_COMPONENT_BUILD="false"
+fi
 
 echo "=== EstagiBrowser: Pipeline Chromium 120 QNX ARMv7 (RTA01-RTA03) ==="
 
@@ -17,7 +28,18 @@ avail_kb="$(df -Pk "${ROOT}" | awk 'NR==2 {print $4}')"
 avail_gb="$((avail_kb / 1024 / 1024))"
 mem_mb="$(awk '/MemTotal:/ {print int($2/1024)}' /proc/meminfo)"
 
+if [[ "${LOW_MEM_LINK}" == "auto" ]]; then
+    if (( mem_mb < 16000 )); then
+        LOW_MEM_LINK="1"
+    else
+        LOW_MEM_LINK="0"
+    fi
+fi
+export LOW_MEM_LINK
+
 echo "Disco livre em ${ROOT}: ${avail_gb} GiB | RAM total do host: ${mem_mb} MiB"
+echo "Modo: COMPONENT_BUILD=${COMPONENT_BUILD} (is_component_build=${GN_COMPONENT_BUILD}), STAGED_BUILD=${STAGED_BUILD}, LOW_MEM_LINK=${LOW_MEM_LINK}, SKIP_SYNC=${SKIP_SYNC}"
+
 if [[ "${ALLOW_LOW_SPEC:-0}" != "1" ]]; then
     if (( avail_gb < MIN_FREE_GB )); then
         echo "ERRO: Espaco livre insuficiente (${avail_gb} GiB < ${MIN_FREE_GB} GiB exigidos para arvore Chromium 120)." >&2
@@ -25,8 +47,8 @@ if [[ "${ALLOW_LOW_SPEC:-0}" != "1" ]]; then
         exit 1
     fi
     if (( mem_mb < MIN_RAM_MB )); then
-        echo "ERRO: RAM insuficiente para linkagem LTO/LLD do Chromium 120 (${mem_mb} MiB < ${MIN_RAM_MB} MiB)." >&2
-        echo "Execute em host/container com >= 16 GiB de RAM ou defina ALLOW_LOW_SPEC=1 com swap amplo." >&2
+        echo "ERRO: RAM insuficiente para linkagem do Chromium 120 (${mem_mb} MiB < ${MIN_RAM_MB} MiB)." >&2
+        echo "Dica: tente COMPONENT_BUILD=1 LOW_MEM_LINK=1 (minimo ~7.5 GiB + swap) ou execute em host >= 16 GiB (ou ALLOW_LOW_SPEC=1)." >&2
         exit 1
     fi
 fi
@@ -41,43 +63,62 @@ done
 
 mkdir -p "${CHROMIUM_DIR}" "${OUT_PREBUILT}/lib"
 
-if [[ ! -d "${CHROMIUM_DIR}/src/.git" ]]; then
-    echo "=== [1/7] Baixando codigo-fonte Chromium (base ${BASE_COMMIT}) ==="
-    cd "${CHROMIUM_DIR}"
-    fetch --nohooks --no-history chromium
-fi
+if [[ "${SKIP_SYNC}" != "1" ]]; then
+    if [[ ! -d "${CHROMIUM_DIR}/src/.git" ]]; then
+        echo "=== [1/7] Baixando codigo-fonte Chromium (base ${BASE_COMMIT}) ==="
+        cd "${CHROMIUM_DIR}"
+        fetch --nohooks --no-history chromium
+    fi
 
-cd "${CHROMIUM_DIR}/src"
-git fetch origin "${BASE_COMMIT}" --depth=1 || true
-git checkout "${BASE_COMMIT}"
-gclient sync -D --no-history
+    cd "${CHROMIUM_DIR}/src"
+    git fetch origin "${BASE_COMMIT}" --depth=1 || true
+    git checkout "${BASE_COMMIT}"
+    gclient sync -D --no-history
 
-echo "=== [2/7] Aplicando port base QNX 120 (${QNX_PORT_REPO}) ==="
-if [[ ! -d "${QNX_PORT_DIR}/.git" ]]; then
-    git clone --depth=1 "${QNX_PORT_REPO}" "${QNX_PORT_DIR}"
-fi
-if [[ -x "${QNX_PORT_DIR}/scripts/apply-patches.sh" ]]; then
-    "${QNX_PORT_DIR}/scripts/apply-patches.sh" "${CHROMIUM_DIR}/src"
-fi
+    echo "=== [2/7] Aplicando port base QNX 120 (${QNX_PORT_REPO}) ==="
+    if [[ ! -d "${QNX_PORT_DIR}/.git" ]]; then
+        git clone --depth=1 "${QNX_PORT_REPO}" "${QNX_PORT_DIR}"
+    fi
+    if [[ -x "${QNX_PORT_DIR}/scripts/apply-patches.sh" ]]; then
+        "${QNX_PORT_DIR}/scripts/apply-patches.sh" "${CHROMIUM_DIR}/src"
+    fi
 
-echo "=== [3/7] Aplicando integracao Cascades + IPC EstagiBrowser ==="
-cp -v "${ROOT}/engine/chromium_qnx/src/ui/ozone/platform/qnx_screen/"* \
-    "${CHROMIUM_DIR}/src/ui/ozone/platform/qnx_screen/"
-cp -v "${ROOT}/engine/chromium_qnx/src/content/shell/browser/"* \
-    "${CHROMIUM_DIR}/src/content/shell/browser/"
-python3 "${ROOT}/engine/chromium_qnx/apply_estagibrowser_integration.py" "${CHROMIUM_DIR}/src"
+    echo "=== [3/7] Aplicando integracao Cascades + IPC EstagiBrowser ==="
+    cp -v "${ROOT}/engine/chromium_qnx/src/ui/ozone/platform/qnx_screen/"* \
+        "${CHROMIUM_DIR}/src/ui/ozone/platform/qnx_screen/"
+    cp -v "${ROOT}/engine/chromium_qnx/src/content/shell/browser/"* \
+        "${CHROMIUM_DIR}/src/content/shell/browser/"
+    python3 "${ROOT}/engine/chromium_qnx/apply_estagibrowser_integration.py" "${CHROMIUM_DIR}/src"
+else
+    echo "=== [1-3/7] SKIP_SYNC=1: retomando arvore existente em ${CHROMIUM_DIR}/src ==="
+    cd "${CHROMIUM_DIR}/src"
+fi
 
 echo "=== [4/7] Configurando wrapper ld.lld-17 (RTA03) e GN args (RTA02) ==="
 mkdir -p out/qnx-arm
 sed \
     -e "s|@QNX_SYSROOT@|${QNX_SYSROOT}|g" \
+    -e "s|@IS_COMPONENT_BUILD@|${GN_COMPONENT_BUILD}|g" \
     "${ROOT}/engine/chromium_qnx/build/args.gn" > out/qnx-arm/args.gn
 
 install -m 0755 "${ROOT}/engine/chromium_qnx/build/ld-wrapper.sh" out/qnx-arm/ld-wrapper.sh
 gn gen out/qnx-arm
 
-echo "=== [5/7] Compilando content_shell ARMv7 ==="
-ninja -C out/qnx-arm -j"${JOBS:-$(nproc)}" content_shell
+JOBS="${JOBS:-$(nproc)}"
+if [[ "${STAGED_BUILD}" == "1" ]]; then
+    echo "=== [5/7] Compilando content_shell ARMv7 em etapas retomaveis (-j${JOBS}) ==="
+    read -r -a stages <<< "${BUILD_STAGES}"
+    total_stages="${#stages[@]}"
+    idx=0
+    for target in "${stages[@]}"; do
+        idx="$((idx + 1))"
+        echo "--- [Etapa ${idx}/${total_stages}] ninja -C out/qnx-arm -j${JOBS} ${target} ---"
+        ninja -C out/qnx-arm -j"${JOBS}" "${target}"
+    done
+else
+    echo "=== [5/7] Compilando content_shell ARMv7 (-j${JOBS}) ==="
+    ninja -C out/qnx-arm -j"${JOBS}" content_shell
+fi
 
 echo "=== [6/7] Verificando interpretador ELF (/usr/lib/ldqnx.so.2) ==="
 "${ROOT}/engine/chromium_qnx/build/patch-elf.sh" out/qnx-arm/content_shell
@@ -87,6 +128,7 @@ if ! readelf -l out/qnx-arm/content_shell | grep -q "/usr/lib/ldqnx.so.2"; then
 fi
 
 echo "=== [7/7] Preparando staging em third_party/chromium-prebuilt/ ==="
+rm -f "${OUT_PREBUILT}/lib/"*.so*
 for asset in content_shell content_shell.pak icudtl.dat snapshot_blob.bin shell_resources.pak ui_resources_100_percent.pak; do
     if [[ -f "out/qnx-arm/${asset}" ]]; then
         cp -v "out/qnx-arm/${asset}" "${OUT_PREBUILT}/"
@@ -94,6 +136,22 @@ for asset in content_shell content_shell.pak icudtl.dat snapshot_blob.bin shell_
 done
 if [[ -f "out/qnx-arm/v8_context_snapshot.bin" ]]; then
     cp -v "out/qnx-arm/v8_context_snapshot.bin" "${OUT_PREBUILT}/"
+fi
+
+if [[ "${COMPONENT_BUILD}" == "1" ]]; then
+    echo "Copiando bibliotecas compartilhadas do component build para ${OUT_PREBUILT}/lib/..."
+    shopt -s nullglob
+    for sofile in out/qnx-arm/*.so out/qnx-arm/*.so.*; do
+        bname="$(basename "${sofile}")"
+        case "${bname}" in
+            ldqnx.so*|libsafe_strlen.so*)
+                echo "Ignorando biblioteca proibida no BB10: ${bname}"
+                continue
+                ;;
+        esac
+        cp -av "${sofile}" "${OUT_PREBUILT}/lib/"
+    done
+    shopt -u nullglob
 fi
 
 # Copiar apenas runtimes C++ necessarios; NUNCA empacotar ldqnx.so.2 nem libsafe_strlen.so (conflito BB10)

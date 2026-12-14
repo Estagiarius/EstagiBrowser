@@ -61,13 +61,20 @@ Utiliza a imagem Docker `ghcr.io/zsavajji/bb10-cxx20:latest` para gerar `build/b
 
 ### 3. Compilação Completa do Motor Chromium 120 QNX (`content_shell`)
 
-> **Nota de hardware:** A compilação do Chromium 120 do zero requer ~65 GiB livres em disco e >= 16 GiB de RAM para linkagem com `ld.lld-17`. Caso execute em uma máquina com esses recursos (ou utilizando container construído com `docker/Dockerfile.chromium-qnx`, baseado em `sw7ft/bb10-gcc9:latest`):
+> **Nota de hardware:** A compilação monolítica do Chromium 120 do zero requer ~65 GiB livres em disco e >= 16 GiB de RAM para linkagem com `ld.lld-17`. Para máquinas com menos RAM (8–16 GiB + swap), o pipeline suporta **build por etapas retomável** (`STAGED_BUILD=1`, padrão), **linkagem de baixa RAM** (`LOW_MEM_LINK=1`, automático < 16 GiB) e **component build modular em `.so`** (`COMPONENT_BUILD=1`).
 
 ```bash
+# Build monolítico padrão em etapas retomáveis (recomendado para melhor desempenho no Q5)
 ./scripts/build-chromium-qnx.sh
+
+# Build modular em múltiplas .so + baixa RAM na linkagem (máquinas com 8–16 GiB RAM + swap)
+COMPONENT_BUILD=1 LOW_MEM_LINK=1 ./scripts/build-chromium-qnx.sh
+
+# Retomar compilação interrompida sem refazer fetch/gclient sync
+SKIP_SYNC=1 ./scripts/build-chromium-qnx.sh
 ```
 
-O script prepara o commit base compatível do Chromium 120, aplica os patches QNX de `engine/chromium_qnx/` e executa o integrador idempotente `apply_estagibrowser_integration.py`, compila `content_shell` com `args.gn` + `ld-wrapper.sh`, ajusta o interpretador ELF via `patchelf` (`ldqnx.so.2`, sem empacotar `ldqnx.so.2`/`libsafe_strlen.so`) e deposita binário e `.pak`/`icudtl.dat`/`snapshot_blob.bin` em `third_party/chromium-prebuilt/`.
+O script prepara o commit base compatível do Chromium 120, aplica os patches QNX de `engine/chromium_qnx/` e executa o integrador idempotente `apply_estagibrowser_integration.py`, compila `content_shell` em etapas (`base` → `skia` → `v8` → `blink` → `content_shell`) com `args.gn` + `ld-wrapper.sh`, ajusta o interpretador ELF via `patchelf` (`ldqnx.so.2`, sem empacotar `ldqnx.so.2`/`libsafe_strlen.so`) e deposita binário, bibliotecas `.so` (quando `COMPONENT_BUILD=1`) e `.pak`/`icudtl.dat`/`snapshot_blob.bin` em `third_party/chromium-prebuilt/`.
 
 ### 4. Empacotamento `.bar` Não Assinado (`-devMode`)
 

@@ -3,7 +3,8 @@ target_os = "qnx"
 target_cpu = "arm"
 is_debug = false
 dcheck_always_on = false
-is_component_build = false
+is_component_build = @IS_COMPONENT_BUILD@
+use_thin_lto = false
 use_sysroot = false
 treat_warnings_as_errors = false
 
