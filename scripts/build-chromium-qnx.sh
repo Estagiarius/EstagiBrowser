@@ -495,6 +495,18 @@ open(p, "w", encoding="utf-8").write(txt)
 print("  [OK] Skia GrAutoLocaleSetter.h patcheado (HAVE_LOCALE_T=0 no __QNX__).")
 PY
 fi
+SK_CONTAINERS="${CHROMIUM_DIR}/src/third_party/skia/src/base/SkContainers.cpp"
+if [[ -f "${SK_CONTAINERS}" ]] && ! grep -q "__QNX__" "${SK_CONTAINERS}"; then
+    python3 - "${SK_CONTAINERS}" <<'PY'
+import sys
+p = sys.argv[1]
+txt = open(p, "r", encoding="utf-8").read()
+new_txt = txt.replace("defined(SK_BUILD_FOR_UNIX)", "(defined(SK_BUILD_FOR_UNIX) && !defined(__QNX__))")
+if new_txt != txt:
+    open(p, "w", encoding="utf-8").write(new_txt)
+    print("  [OK] Skia SkContainers.cpp patcheado (sem malloc_usable_size no __QNX__).")
+PY
+fi
 
 echo "=== [4/7] Configurando wrapper ld.lld-17 (RTA03) e GN args (RTA02) ==="
 mkdir -p out/qnx-arm
