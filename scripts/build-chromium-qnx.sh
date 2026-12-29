@@ -558,6 +558,11 @@ if needle in txt:
     print("  [OK] V8 memory.h patcheado (MallocUsableSize retorna 0 no __QNX__).")
 PY
 fi
+V8_STRINGS_H="${CHROMIUM_DIR}/src/v8/src/base/strings.h"
+if [[ -f "${V8_STRINGS_H}" ]] && ! grep -q "<stdarg.h>" "${V8_STRINGS_H}"; then
+    sed -i '1i #include <stdarg.h>' "${V8_STRINGS_H}"
+    echo "  [OK] V8 strings.h patcheado (#include <stdarg.h>)."
+fi
 
 echo "=== [4/7] Configurando wrapper ld.lld-17 (RTA03) e GN args (RTA02) ==="
 mkdir -p out/qnx-arm
