@@ -199,6 +199,64 @@ static inline void backtrace_symbols_fd(void* const* _qnx_buf, int _qnx_size, in
 EOF
             echo "  [OK] Shim /root/qnx800/include/execinfo.h criado para compatibilidade QNX."
         fi
+        if [[ ! -f /root/qnx800/include/asm/hwcap.h ]]; then
+            mkdir -p /root/qnx800/include/asm
+            cat > /root/qnx800/include/asm/hwcap.h <<'EOF'
+#ifndef _QNX_COMPAT_ASM_HWCAP_H_
+#define _QNX_COMPAT_ASM_HWCAP_H_
+#ifndef HWCAP_NEON
+#define HWCAP_NEON (1UL << 12)
+#endif
+#ifndef HWCAP2_AES
+#define HWCAP2_AES (1UL << 0)
+#endif
+#ifndef HWCAP2_PMULL
+#define HWCAP2_PMULL (1UL << 1)
+#endif
+#ifndef HWCAP2_SHA1
+#define HWCAP2_SHA1 (1UL << 2)
+#endif
+#ifndef HWCAP2_SHA2
+#define HWCAP2_SHA2 (1UL << 3)
+#endif
+#ifndef HWCAP2_CRC32
+#define HWCAP2_CRC32 (1UL << 4)
+#endif
+#ifndef HWCAP_CRC32
+#define HWCAP_CRC32 0UL
+#endif
+#ifndef HWCAP_PMULL
+#define HWCAP_PMULL 0UL
+#endif
+#endif
+EOF
+            echo "  [OK] Shim /root/qnx800/include/asm/hwcap.h criado para compatibilidade QNX ARMv7."
+        fi
+        if [[ ! -f /root/qnx800/include/sys/auxv.h ]]; then
+            cat > /root/qnx800/include/sys/auxv.h <<'EOF'
+#ifndef _QNX_COMPAT_SYS_AUXV_H_
+#define _QNX_COMPAT_SYS_AUXV_H_
+#include <asm/hwcap.h>
+#ifndef AT_HWCAP
+#define AT_HWCAP 16
+#endif
+#ifndef AT_HWCAP2
+#define AT_HWCAP2 26
+#endif
+#ifdef __cplusplus
+extern "C" {
+#endif
+static inline unsigned long getauxval(unsigned long _qnx_type) {
+  if (_qnx_type == AT_HWCAP) return HWCAP_NEON;
+  return 0UL;
+}
+#ifdef __cplusplus
+}
+#endif
+#endif
+EOF
+            echo "  [OK] Shim /root/qnx800/include/sys/auxv.h criado para compatibilidade QNX ARMv7."
+        fi
         if [[ -f /root/qnx800/include/locale.h ]] && ! grep -q "QNX_CLANG_LOCALECONV_FIX" /root/qnx800/include/locale.h; then
             python3 - /root/qnx800/include/locale.h <<'PY'
 import sys
