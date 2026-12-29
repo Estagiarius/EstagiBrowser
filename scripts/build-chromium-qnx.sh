@@ -212,23 +212,28 @@ if target in txt:
 PY
             echo "  [OK] /root/qnx800/include/locale.h patcheado (extern \"C\" em localeconv)."
         fi
-        if [[ -f /root/qnx800/include/math.h ]] && ! grep -q "QNX_CLANG_MATH_TGEN_FIX" /root/qnx800/include/math.h; then
+        if [[ -f /root/qnx800/include/math.h ]]; then
             python3 - /root/qnx800/include/math.h <<'PY'
 import re, sys
 p = sys.argv[1]
 lines = open(p, "r", encoding="utf-8", errors="ignore").readlines()
 out = []
-patched = 0
-pat = re.compile(r"^\s*_TGEN_[A-Z0-9_]+\s*\(")
+changed = 0
+pat_disable = re.compile(r"^\s*_TGEN_[A-Z0-9_]+\s*\(")
+pat_keep_log2 = re.compile(r"_TGEN_[A-Z0-9_]+\s*\(\s*log2\s*\)")
+prefix = "/* QNX_CLANG_MATH_TGEN_FIX */ // "
 for line in lines:
-    if pat.match(line):
-        out.append("/* QNX_CLANG_MATH_TGEN_FIX */ // " + line)
-        patched += 1
+    if line.startswith(prefix) and pat_keep_log2.search(line):
+        out.append(line[len(prefix):])
+        changed += 1
+    elif pat_disable.match(line) and not pat_keep_log2.search(line):
+        out.append(prefix + line)
+        changed += 1
     else:
         out.append(line)
-if patched > 0:
+if changed > 0:
     open(p, "w", encoding="utf-8").writelines(out)
-    print(f"  [OK] /root/qnx800/include/math.h patcheado ({patched} templates _TGEN_* desabilitados para evitar conflito com libstdc++ <cmath>).")
+    print(f"  [OK] /root/qnx800/include/math.h atualizado ({changed} linhas ajustadas; _TGEN_R(log2) preservado).")
 PY
         fi
     fi
