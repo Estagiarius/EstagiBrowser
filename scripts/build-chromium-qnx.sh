@@ -212,6 +212,25 @@ if target in txt:
 PY
             echo "  [OK] /root/qnx800/include/locale.h patcheado (extern \"C\" em localeconv)."
         fi
+        if [[ -f /root/qnx800/include/math.h ]] && ! grep -q "QNX_CLANG_MATH_TGEN_FIX" /root/qnx800/include/math.h; then
+            python3 - /root/qnx800/include/math.h <<'PY'
+import re, sys
+p = sys.argv[1]
+lines = open(p, "r", encoding="utf-8", errors="ignore").readlines()
+out = []
+patched = 0
+pat = re.compile(r"^\s*_TGEN_[A-Z0-9_]+\s*\(")
+for line in lines:
+    if pat.match(line):
+        out.append("/* QNX_CLANG_MATH_TGEN_FIX */ // " + line)
+        patched += 1
+    else:
+        out.append(line)
+if patched > 0:
+    open(p, "w", encoding="utf-8").writelines(out)
+    print(f"  [OK] /root/qnx800/include/math.h patcheado ({patched} templates _TGEN_* desabilitados para evitar conflito com libstdc++ <cmath>).")
+PY
+        fi
     fi
 fi
 
