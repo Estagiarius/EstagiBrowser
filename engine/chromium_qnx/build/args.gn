@@ -32,4 +32,3 @@ ozone_platform_headless = true
 v8_enable_lite_mode = false
 enable_widevine = false
 proprietary_codecs = false
-qnx_sysroot = "@QNX_SYSROOT@"

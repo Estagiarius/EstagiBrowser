@@ -81,8 +81,24 @@ if [[ "${SKIP_SYNC}" != "1" ]]; then
     if [[ ! -d "${QNX_PORT_DIR}/.git" ]]; then
         git clone --depth=1 "${QNX_PORT_REPO}" "${QNX_PORT_DIR}"
     fi
-    if [[ -x "${QNX_PORT_DIR}/scripts/apply-patches.sh" ]]; then
-        "${QNX_PORT_DIR}/scripts/apply-patches.sh" "${CHROMIUM_DIR}/src"
+    if [[ -f "${QNX_PORT_DIR}/patches/qnx-port.patch" ]]; then
+        if git apply --reverse --check --exclude='qnx_test_captures/*' "${QNX_PORT_DIR}/patches/qnx-port.patch" 2>/dev/null; then
+            echo "  [SKIP] qnx-port.patch ja aplicado."
+        else
+            git apply --exclude='qnx_test_captures/*' "${QNX_PORT_DIR}/patches/qnx-port.patch"
+            echo "  [OK] qnx-port.patch aplicado (excluindo capturas binarias de teste)."
+        fi
+    fi
+    if [[ -f "${QNX_PORT_DIR}/patches/mp-gpu-navigation.patch" ]]; then
+        if git apply --reverse --check "${QNX_PORT_DIR}/patches/mp-gpu-navigation.patch" 2>/dev/null; then
+            echo "  [SKIP] mp-gpu-navigation.patch ja aplicado."
+        else
+            git apply "${QNX_PORT_DIR}/patches/mp-gpu-navigation.patch"
+            echo "  [OK] mp-gpu-navigation.patch aplicado."
+        fi
+    fi
+    if [[ -d "${QNX_PORT_DIR}/src" ]]; then
+        cp -r "${QNX_PORT_DIR}/src/"* "${CHROMIUM_DIR}/src/"
     fi
 
     echo "=== [3/7] Aplicando integracao Cascades + IPC EstagiBrowser ==="
@@ -97,10 +113,13 @@ else
     cd "${CHROMIUM_DIR}/src"
 fi
 
+if [[ ! -e /root/qnx800 && -d "${QNX_SYSROOT}" ]]; then
+    ln -s "${QNX_SYSROOT}" /root/qnx800 2>/dev/null || true
+fi
+
 echo "=== [4/7] Configurando wrapper ld.lld-17 (RTA03) e GN args (RTA02) ==="
 mkdir -p out/qnx-arm
 sed \
-    -e "s|@QNX_SYSROOT@|${QNX_SYSROOT}|g" \
     -e "s|@IS_COMPONENT_BUILD@|${GN_COMPONENT_BUILD}|g" \
     "${ROOT}/engine/chromium_qnx/build/args.gn" > out/qnx-arm/args.gn
 
