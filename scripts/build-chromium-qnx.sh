@@ -337,23 +337,29 @@ PY
             sed -i '1i /* QNX_CLANG_RESOURCE_TIMEVAL_FIX */\n#include <sys/time.h>' /root/qnx800/include/sys/resource.h
             echo "  [OK] /root/qnx800/include/sys/resource.h patcheado (#include <sys/time.h>)."
         fi
-        if [[ -f /root/qnx800/include/libstdc++/9.3.0/cstdlib && -f /root/qnx800/include/stdlib.h ]] && ! grep -q "QNX_CLANG_CSTDLIB_C99_FIX" /root/qnx800/include/libstdc++/9.3.0/cstdlib; then
+        if [[ -f /root/qnx800/include/libstdc++/9.3.0/cstdlib && -f /root/qnx800/include/stdlib.h ]]; then
             python3 - /root/qnx800/include/libstdc++/9.3.0/cstdlib /root/qnx800/include/stdlib.h <<'PY'
 import re, sys
 cstdlib_p, stdlib_p = sys.argv[1], sys.argv[2]
 cstdlib = open(cstdlib_p, "r", encoding="utf-8", errors="ignore").read()
-stdlib = open(stdlib_p, "r", encoding="utf-8", errors="ignore").read()
-fns = [f for f in ("strtoll", "strtoull", "strtof", "strtold", "atoll", "llabs") if re.search(rf"\b{f}\s*\(", stdlib)]
-if fns:
-    usings = "\n".join(f"  using ::{f};" for f in fns)
-    block = f"\n/* QNX_CLANG_CSTDLIB_C99_FIX */\n#ifdef __cplusplus\nnamespace std {{\n{usings}\n}}\n#endif\n"
-    idx = cstdlib.rfind("#endif")
-    if idx != -1:
-        cstdlib = cstdlib[:idx] + block + cstdlib[idx:]
-    else:
-        cstdlib = cstdlib + block
-    open(cstdlib_p, "w", encoding="utf-8").write(cstdlib)
-    print(f"  [OK] libstdc++ cstdlib patcheado (using ::{', ::'.join(fns)} em namespace std).")
+if "QNX_CLANG_CSTDLIB_C99_FIX" in cstdlib:
+    new_cstdlib = cstdlib.replace("  using ::strtold;\n", "")
+    if new_cstdlib != cstdlib:
+        open(cstdlib_p, "w", encoding="utf-8").write(new_cstdlib)
+        print("  [OK] libstdc++ cstdlib atualizado (removido using ::strtold).")
+else:
+    stdlib = open(stdlib_p, "r", encoding="utf-8", errors="ignore").read()
+    fns = [f for f in ("strtoll", "strtoull", "strtof", "atoll", "llabs") if re.search(rf"\b{f}\s*\(", stdlib)]
+    if fns:
+        usings = "\n".join(f"  using ::{f};" for f in fns)
+        block = f"\n/* QNX_CLANG_CSTDLIB_C99_FIX */\n#ifdef __cplusplus\nnamespace std {{\n{usings}\n}}\n#endif\n"
+        idx = cstdlib.rfind("#endif")
+        if idx != -1:
+            cstdlib = cstdlib[:idx] + block + cstdlib[idx:]
+        else:
+            cstdlib = cstdlib + block
+        open(cstdlib_p, "w", encoding="utf-8").write(cstdlib)
+        print(f"  [OK] libstdc++ cstdlib patcheado (using ::{', ::'.join(fns)} em namespace std).")
 PY
         fi
     fi
