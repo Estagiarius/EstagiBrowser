@@ -459,6 +459,27 @@ PY
     fi
 done
 
+# Patch idempotente para subrepo Skia: reconhecer __QNX__ como SK_BUILD_FOR_UNIX (evita fallback para SK_BUILD_FOR_MAC)
+for skf in \
+    "${CHROMIUM_DIR}/src/third_party/skia/include/private/base/SkFeatures.h" \
+    "${CHROMIUM_DIR}/src/third_party/skia/include/core/SkTypes.h"; do
+    if [[ -f "${skf}" ]] && ! grep -q "__QNX__" "${skf}" && grep -q "defined(__FreeBSD__)" "${skf}"; then
+        python3 - "${skf}" <<'PY'
+import sys
+p = sys.argv[1]
+txt = open(p, "r", encoding="utf-8").read()
+txt = txt.replace("defined(__FreeBSD__)", "(defined(__FreeBSD__) || defined(__QNX__))", 1)
+open(p, "w", encoding="utf-8").write(txt)
+print(f"  [OK] {p} patcheado (SK_BUILD_FOR_UNIX para __QNX__).")
+PY
+    fi
+done
+SK_USER_CFG="${CHROMIUM_DIR}/src/skia/config/SkUserConfig.h"
+if [[ -f "${SK_USER_CFG}" ]] && ! grep -q "QNX_SK_BUILD_FOR_UNIX" "${SK_USER_CFG}"; then
+    sed -i '1i /* QNX_SK_BUILD_FOR_UNIX */\n#if defined(__QNX__) && !defined(SK_BUILD_FOR_UNIX)\n#define SK_BUILD_FOR_UNIX\n#endif' "${SK_USER_CFG}"
+    echo "  [OK] skia/config/SkUserConfig.h patcheado (SK_BUILD_FOR_UNIX no __QNX__)."
+fi
+
 echo "=== [4/7] Configurando wrapper ld.lld-17 (RTA03) e GN args (RTA02) ==="
 mkdir -p out/qnx-arm
 sed \
