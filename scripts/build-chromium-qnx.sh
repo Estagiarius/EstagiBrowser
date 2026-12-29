@@ -143,6 +143,42 @@ if [[ -d /root/qnx800 ]]; then
 EOF
             echo "  [OK] Shim /root/qnx800/include/link.h criado para compatibilidade QNX."
         fi
+        if [[ ! -f /root/qnx800/include/elf.h ]]; then
+            cat > /root/qnx800/include/elf.h <<'EOF'
+#ifndef _QNX_COMPAT_ELF_H_
+#define _QNX_COMPAT_ELF_H_
+#include <stdint.h>
+#if __has_include(<sys/elf.h>)
+#include <sys/elf.h>
+#endif
+#if __has_include(<sys/elf_32.h>)
+#include <sys/elf_32.h>
+#endif
+#if __has_include(<sys/elf_64.h>)
+#include <sys/elf_64.h>
+#endif
+#if __has_include(<sys/elf_notes.h>)
+#include <sys/elf_notes.h>
+#endif
+#ifndef ELFMAG
+#define ELFMAG "\177ELF"
+#endif
+#ifndef SELFMAG
+#define SELFMAG 4
+#endif
+#ifndef NT_GNU_BUILD_ID
+#define NT_GNU_BUILD_ID 3
+#endif
+#ifndef ELF_NOTE_GNU
+#define ELF_NOTE_GNU "GNU"
+#endif
+#ifndef ElfW
+#define ElfW(type) Elf32_##type
+#endif
+#endif
+EOF
+            echo "  [OK] Shim /root/qnx800/include/elf.h criado para compatibilidade QNX."
+        fi
         if [[ ! -f /root/qnx800/include/sys/syscall.h ]]; then
             cat > /root/qnx800/include/sys/syscall.h <<'EOF'
 #ifndef _QNX_COMPAT_SYS_SYSCALL_H_
