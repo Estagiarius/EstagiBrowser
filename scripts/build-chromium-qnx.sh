@@ -71,25 +71,29 @@ if [[ "${SKIP_SYNC}" != "1" ]]; then
     fi
 
     cd "${CHROMIUM_DIR}/src"
-    git fetch origin "${BASE_COMMIT}" --depth=1 || true
-    git checkout "${BASE_COMMIT}"
-    rm -f base/tracing/test/data/*.pftrace base/tracing/test/data/*.gz || true
-    export GCLIENT_SUPPRESS_GIT_VERSION_WARNING=1
-    gclient sync -D --no-history <<< $'\n\n\n\n\n'
+    if [[ ! -f base/qnx/qnx_platform.h ]]; then
+        git fetch origin "${BASE_COMMIT}" --depth=1 || true
+        git checkout "${BASE_COMMIT}"
+        rm -f base/tracing/test/data/*.pftrace base/tracing/test/data/*.gz || true
+        export GCLIENT_SUPPRESS_GIT_VERSION_WARNING=1
+        gclient sync -D --no-history <<< $'\n\n\n\n\n'
+    else
+        echo "=== [1/7] Arvore Chromium 120 ja sincronizada e com base/qnx presente (pulando checkout/sync) ==="
+    fi
 
     echo "=== [2/7] Aplicando port base QNX 120 (${QNX_PORT_REPO}) ==="
     if [[ ! -d "${QNX_PORT_DIR}/.git" ]]; then
         git clone --depth=1 "${QNX_PORT_REPO}" "${QNX_PORT_DIR}"
     fi
     if [[ -f "${QNX_PORT_DIR}/patches/qnx-port.patch" ]]; then
-        if git apply --reverse --check --exclude='qnx_test_captures/*' "${QNX_PORT_DIR}/patches/qnx-port.patch" 2>/dev/null; then
+        if [[ -f base/qnx/qnx_platform.h ]] || git apply --reverse --check --exclude='qnx_test_captures/*' "${QNX_PORT_DIR}/patches/qnx-port.patch" 2>/dev/null; then
             echo "  [SKIP] qnx-port.patch ja aplicado."
         else
             git apply --exclude='qnx_test_captures/*' "${QNX_PORT_DIR}/patches/qnx-port.patch"
             echo "  [OK] qnx-port.patch aplicado (excluindo capturas binarias de teste)."
         fi
     fi
-    if [[ -f "${QNX_PORT_DIR}/patches/mp-gpu-navigation.patch" ]]; then
+    if [[ "${APPLY_MP_GPU_PATCH:-0}" == "1" && -f "${QNX_PORT_DIR}/patches/mp-gpu-navigation.patch" ]]; then
         if git apply --reverse --check "${QNX_PORT_DIR}/patches/mp-gpu-navigation.patch" 2>/dev/null; then
             echo "  [SKIP] mp-gpu-navigation.patch ja aplicado."
         else
