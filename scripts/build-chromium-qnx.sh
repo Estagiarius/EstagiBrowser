@@ -421,6 +421,27 @@ if new_txt != txt:
     print("  [OK] Perfetto regex.h patcheado (const apenas em copy ctor/assign; move ctor/assign preservado).")
 PY
 fi
+PERFETTO_SYSBACK="${CHROMIUM_DIR}/src/third_party/perfetto/src/tracing/internal/system_tracing_backend.cc"
+if [[ -f "${PERFETTO_SYSBACK}" ]] && ! grep -q "QNX_NO_POSIX_SHM" "${PERFETTO_SYSBACK}"; then
+    python3 - "${PERFETTO_SYSBACK}" <<'PY'
+import re, sys
+p = sys.argv[1]
+txt = open(p, "r", encoding="utf-8").read()
+new_txt = re.sub(
+    r"PosixSharedMemory::Create\([^)]*\)",
+    "nullptr /* QNX_NO_POSIX_SHM */",
+    txt,
+)
+new_txt = re.sub(
+    r"std::make_unique<PosixSharedMemory::Factory>\(\)",
+    "nullptr /* QNX_NO_POSIX_SHM */",
+    new_txt,
+)
+if new_txt != txt:
+    open(p, "w", encoding="utf-8").write(new_txt)
+    print("  [OK] Perfetto system_tracing_backend.cc patcheado (QNX sem PosixSharedMemory).")
+PY
+fi
 
 echo "=== [4/7] Configurando wrapper ld.lld-17 (RTA03) e GN args (RTA02) ==="
 mkdir -p out/qnx-arm
