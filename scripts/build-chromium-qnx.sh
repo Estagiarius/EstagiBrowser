@@ -543,6 +543,22 @@ if new_txt != txt:
 PY
 fi
 
+# Patch idempotente para subrepo V8: QNX nao exporta malloc_usable_size()
+V8_MEM_H="${CHROMIUM_DIR}/src/v8/src/base/platform/memory.h"
+if [[ -f "${V8_MEM_H}" ]] && ! grep -q "QNX_NO_MALLOC_USABLE_SIZE" "${V8_MEM_H}"; then
+    python3 - "${V8_MEM_H}" <<'PY'
+import sys
+p = sys.argv[1]
+txt = open(p, "r", encoding="utf-8").read()
+needle = "return malloc_usable_size(ptr);"
+repl = "#if defined(__QNX__)\n  (void)ptr;\n  return 0; /* QNX_NO_MALLOC_USABLE_SIZE */\n#else\n  return malloc_usable_size(ptr);\n#endif"
+if needle in txt:
+    txt = txt.replace(needle, repl)
+    open(p, "w", encoding="utf-8").write(txt)
+    print("  [OK] V8 memory.h patcheado (MallocUsableSize retorna 0 no __QNX__).")
+PY
+fi
+
 echo "=== [4/7] Configurando wrapper ld.lld-17 (RTA03) e GN args (RTA02) ==="
 mkdir -p out/qnx-arm
 sed \
