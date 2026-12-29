@@ -614,6 +614,50 @@ open(p, "w", encoding="utf-8").write(txt)
 print("  [OK] V8 platform-posix.cc patcheado (posix_madvise + DCMD_PROC_TIDSTATUS no __QNX__).")
 PY
 fi
+V8_TYPE_PARSER="${CHROMIUM_DIR}/src/v8/src/compiler/turboshaft/type-parser.h"
+if [[ -f "${V8_TYPE_PARSER}" ]] && ! grep -q "QNX_V8_STRTO_PATCH" "${V8_TYPE_PARSER}"; then
+    python3 - "${V8_TYPE_PARSER}" <<'PY'
+import sys
+p = sys.argv[1]
+txt = open(p, "r", encoding="utf-8").read()
+hdr = (
+    "/* QNX_V8_STRTO_PATCH */\n"
+    "#include <stdlib.h>\n"
+    "#include <string>\n"
+    "namespace qnx_v8_compat {\n"
+    "inline unsigned long stoul(const std::string& s, size_t* idx = nullptr, int base = 10) {\n"
+    "  char* end = nullptr;\n"
+    "  unsigned long v = ::strtoul(s.c_str(), &end, base);\n"
+    "  if (idx) *idx = static_cast<size_t>(end - s.c_str());\n"
+    "  return v;\n"
+    "}\n"
+    "inline unsigned long long stoull(const std::string& s, size_t* idx = nullptr, int base = 10) {\n"
+    "  char* end = nullptr;\n"
+    "  unsigned long long v = ::strtoull(s.c_str(), &end, base);\n"
+    "  if (idx) *idx = static_cast<size_t>(end - s.c_str());\n"
+    "  return v;\n"
+    "}\n"
+    "inline float stof(const std::string& s, size_t* idx = nullptr) {\n"
+    "  char* end = nullptr;\n"
+    "  float v = ::strtof(s.c_str(), &end);\n"
+    "  if (idx) *idx = static_cast<size_t>(end - s.c_str());\n"
+    "  return v;\n"
+    "}\n"
+    "inline double stod(const std::string& s, size_t* idx = nullptr) {\n"
+    "  char* end = nullptr;\n"
+    "  double v = ::strtod(s.c_str(), &end);\n"
+    "  if (idx) *idx = static_cast<size_t>(end - s.c_str());\n"
+    "  return v;\n"
+    "}\n"
+    "}  // namespace qnx_v8_compat\n"
+)
+txt = hdr + txt
+for fn in ("stoul", "stoull", "stof", "stod"):
+    txt = txt.replace(f"std::{fn}(", f"qnx_v8_compat::{fn}(")
+open(p, "w", encoding="utf-8").write(txt)
+print("  [OK] V8 type-parser.h patcheado (qnx_v8_compat::stoul/stoull/stof/stod).")
+PY
+fi
 
 echo "=== [4/7] Configurando wrapper ld.lld-17 (RTA03) e GN args (RTA02) ==="
 mkdir -p out/qnx-arm
