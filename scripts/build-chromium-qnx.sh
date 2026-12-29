@@ -123,8 +123,10 @@ fi
 if [[ -d /root/qnx800 ]]; then
     export QNX_HOST="${QNX_HOST:-/root/qnx800}"
     export QNX_TARGET="${QNX_TARGET:-/root/qnx800}"
-    if [[ -d /root/qnx800/include && ! -f /root/qnx800/include/link.h ]]; then
-        cat > /root/qnx800/include/link.h <<'EOF'
+    if [[ -d /root/qnx800/include ]]; then
+        mkdir -p /root/qnx800/include/sys
+        if [[ ! -f /root/qnx800/include/link.h ]]; then
+            cat > /root/qnx800/include/link.h <<'EOF'
 #ifndef _QNX_COMPAT_LINK_H_
 #define _QNX_COMPAT_LINK_H_
 #include <stdint.h>
@@ -139,7 +141,64 @@ if [[ -d /root/qnx800 ]]; then
 #endif
 #endif
 EOF
-        echo "  [OK] Shim /root/qnx800/include/link.h criado para compatibilidade QNX."
+            echo "  [OK] Shim /root/qnx800/include/link.h criado para compatibilidade QNX."
+        fi
+        if [[ ! -f /root/qnx800/include/sys/syscall.h ]]; then
+            cat > /root/qnx800/include/sys/syscall.h <<'EOF'
+#ifndef _QNX_COMPAT_SYS_SYSCALL_H_
+#define _QNX_COMPAT_SYS_SYSCALL_H_
+#include <errno.h>
+#include <unistd.h>
+#ifndef __NR_gettid
+#define __NR_gettid 0
+#endif
+#ifndef SYS_gettid
+#define SYS_gettid __NR_gettid
+#endif
+#ifdef __cplusplus
+extern "C" {
+#endif
+static inline long syscall(long _qnx_sysno, ...) {
+  (void)_qnx_sysno;
+  errno = ENOSYS;
+  return -1;
+}
+#ifdef __cplusplus
+}
+#endif
+#endif
+EOF
+            echo "  [OK] Shim /root/qnx800/include/sys/syscall.h criado para compatibilidade QNX."
+        fi
+        if [[ ! -f /root/qnx800/include/syscall.h ]]; then
+            printf '#include <sys/syscall.h>\n' > /root/qnx800/include/syscall.h
+        fi
+        if [[ ! -f /root/qnx800/include/execinfo.h ]]; then
+            cat > /root/qnx800/include/execinfo.h <<'EOF'
+#ifndef _QNX_COMPAT_EXECINFO_H_
+#define _QNX_COMPAT_EXECINFO_H_
+#include <stddef.h>
+#ifdef __cplusplus
+extern "C" {
+#endif
+static inline int backtrace(void** _qnx_buf, int _qnx_size) {
+  (void)_qnx_buf; (void)_qnx_size;
+  return 0;
+}
+static inline char** backtrace_symbols(void* const* _qnx_buf, int _qnx_size) {
+  (void)_qnx_buf; (void)_qnx_size;
+  return NULL;
+}
+static inline void backtrace_symbols_fd(void* const* _qnx_buf, int _qnx_size, int _qnx_fd) {
+  (void)_qnx_buf; (void)_qnx_size; (void)_qnx_fd;
+}
+#ifdef __cplusplus
+}
+#endif
+#endif
+EOF
+            echo "  [OK] Shim /root/qnx800/include/execinfo.h criado para compatibilidade QNX."
+        fi
     fi
 fi
 
