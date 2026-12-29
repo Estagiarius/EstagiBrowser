@@ -442,6 +442,22 @@ if new_txt != txt:
     print("  [OK] Perfetto system_tracing_backend.cc patcheado (QNX sem PosixSharedMemory).")
 PY
 fi
+for pshm in \
+    "${CHROMIUM_DIR}/src/third_party/perfetto/src/tracing/ipc/posix_shared_memory.h" \
+    "${CHROMIUM_DIR}/src/third_party/perfetto/src/tracing/ipc/posix_shared_memory.cc"; do
+    if [[ -f "${pshm}" ]] && ! grep -q "__QNX__" "${pshm}"; then
+        python3 - "${pshm}" <<'PY'
+import sys
+p = sys.argv[1]
+txt = open(p, "r", encoding="utf-8").read()
+needle = "PERFETTO_BUILDFLAG(PERFETTO_OS_APPLE)"
+if needle in txt:
+    txt = txt.replace(needle, "(PERFETTO_BUILDFLAG(PERFETTO_OS_APPLE) || defined(__QNX__))", 1)
+    open(p, "w", encoding="utf-8").write(txt)
+    print(f"  [OK] {p} patcheado para habilitar PosixSharedMemory no __QNX__.")
+PY
+    fi
+done
 
 echo "=== [4/7] Configurando wrapper ld.lld-17 (RTA03) e GN args (RTA02) ==="
 mkdir -p out/qnx-arm
