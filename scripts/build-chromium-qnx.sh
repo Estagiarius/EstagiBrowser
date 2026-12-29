@@ -120,6 +120,10 @@ fi
 if [[ ! -e /root/qnx800 && -d "${QNX_SYSROOT}" ]]; then
     ln -s "${QNX_SYSROOT}" /root/qnx800 2>/dev/null || true
 fi
+if [[ -d /root/qnx800 ]]; then
+    export QNX_HOST="${QNX_HOST:-/root/qnx800}"
+    export QNX_TARGET="${QNX_TARGET:-/root/qnx800}"
+fi
 
 echo "=== [4/7] Configurando wrapper ld.lld-17 (RTA03) e GN args (RTA02) ==="
 mkdir -p out/qnx-arm
