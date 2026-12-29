@@ -185,11 +185,20 @@ def extract_layer(repo, digest, dest, include_prefixes, exclude_prefixes, idx, t
 def detect_sysroot(dest):
     candidates = []
     for root_dir, dirs, files in os.walk(dest):
+        if "target-override" in root_dir:
+            continue
         if "armle-v7" in dirs and os.path.isdir(os.path.join(root_dir, "armle-v7", "usr", "lib")):
-            candidates.append(root_dir)
+            has_headers = os.path.isdir(os.path.join(root_dir, "usr", "include"))
+            has_libc = (
+                os.path.exists(os.path.join(root_dir, "armle-v7", "lib", "libc.so"))
+                or os.path.exists(os.path.join(root_dir, "armle-v7", "lib", "libc.so.3"))
+                or os.path.exists(os.path.join(root_dir, "armle-v7", "usr", "lib", "libc.so"))
+            )
+            score = (0 if has_headers else 1, 0 if has_libc else 1, 0 if root_dir.endswith("qnx6") else 1, len(root_dir))
+            candidates.append((score, root_dir))
     if candidates:
-        candidates.sort(key=len)
-        return candidates[0]
+        candidates.sort()
+        return candidates[0][1]
     return ""
 
 
