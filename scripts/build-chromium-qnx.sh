@@ -367,6 +367,19 @@ if [[ -f "${PERFETTO_USOCK}" ]] && ! grep -q "<sys/time.h>" "${PERFETTO_USOCK}";
     sed -i '1i #include <sys/time.h>' "${PERFETTO_USOCK}"
     echo "  [OK] Perfetto unix_socket.cc patcheado (#include <sys/time.h>)."
 fi
+PERFETTO_REGEX="${CHROMIUM_DIR}/src/third_party/perfetto/src/trace_processor/util/regex.h"
+if [[ -f "${PERFETTO_REGEX}" ]]; then
+    python3 - "${PERFETTO_REGEX}" <<'PY'
+import re, sys
+p = sys.argv[1]
+txt = open(p, "r", encoding="utf-8").read()
+new_txt = re.sub(r"\bRegex\(\s*Regex\s*&", "Regex(const Regex&", txt)
+new_txt = re.sub(r"\boperator=\(\s*Regex\s*&", "operator=(const Regex&", new_txt)
+if new_txt != txt:
+    open(p, "w", encoding="utf-8").write(new_txt)
+    print("  [OK] Perfetto regex.h patcheado (const em copy ctor/assign para libstdc++ <optional>).")
+PY
+fi
 
 echo "=== [4/7] Configurando wrapper ld.lld-17 (RTA03) e GN args (RTA02) ==="
 mkdir -p out/qnx-arm
