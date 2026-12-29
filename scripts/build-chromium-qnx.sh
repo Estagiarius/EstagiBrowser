@@ -199,6 +199,19 @@ static inline void backtrace_symbols_fd(void* const* _qnx_buf, int _qnx_size, in
 EOF
             echo "  [OK] Shim /root/qnx800/include/execinfo.h criado para compatibilidade QNX."
         fi
+        if [[ -f /root/qnx800/include/locale.h ]] && ! grep -q "QNX_CLANG_LOCALECONV_FIX" /root/qnx800/include/locale.h; then
+            python3 - /root/qnx800/include/locale.h <<'PY'
+import sys
+p = sys.argv[1]
+txt = open(p, "r", encoding="utf-8", errors="ignore").read()
+target = "\ninline struct lconv *localeconv(void)"
+repl = "\n/* QNX_CLANG_LOCALECONV_FIX */\n#ifdef __cplusplus\nextern \"C\"\n#endif\ninline struct lconv *localeconv(void)"
+if target in txt:
+    txt = txt.replace(target, repl, 1)
+    open(p, "w", encoding="utf-8").write(txt)
+PY
+            echo "  [OK] /root/qnx800/include/locale.h patcheado (extern \"C\" em localeconv)."
+        fi
     fi
 fi
 
