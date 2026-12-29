@@ -17,7 +17,9 @@ import urllib.request
 
 DEFAULT_PREFIXES = (
     "root/bbndk",
+    "root/qnx800",
     "root/qnx",
+    "qnx800",
     "opt/",
     "usr/local/",
 )
@@ -215,6 +217,7 @@ def main():
         help="Prefixo a incluir (pode repetir; padrao: root/bbndk, root/qnx, opt/, usr/local/)",
     )
     ap.add_argument("--all", action="store_true", help="Extrai todos os caminhos (ignora filtro de prefixos)")
+    ap.add_argument("--start-layer", type=int, default=1, help="Indice 1-based da primeira camada a baixar/extrair")
     ap.add_argument("--dry-run", action="store_true", help="Apenas consulta o manifesto e lista camadas")
     args = ap.parse_args()
 
@@ -234,6 +237,8 @@ def main():
     os.makedirs(args.dest, exist_ok=True)
 
     for i, layer in enumerate(layers, 1):
+        if i < args.start_layer:
+            continue
         extract_layer(
             repo=repo,
             digest=layer["digest"],

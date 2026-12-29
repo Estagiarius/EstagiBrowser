@@ -128,6 +128,13 @@ sed \
     "${ROOT}/engine/chromium_qnx/build/args.gn" > out/qnx-arm/args.gn
 
 install -m 0755 "${ROOT}/engine/chromium_qnx/build/ld-wrapper.sh" out/qnx-arm/ld-wrapper.sh
+if [[ -d /root/qnx800/arm-blackberry-qnx8eabi/bin ]]; then
+    if [[ -f /root/qnx800/arm-blackberry-qnx8eabi/bin/ld && ! -f /root/qnx800/arm-blackberry-qnx8eabi/bin/ld.orig ]]; then
+        mv /root/qnx800/arm-blackberry-qnx8eabi/bin/ld /root/qnx800/arm-blackberry-qnx8eabi/bin/ld.orig
+    fi
+    install -m 0755 "${ROOT}/engine/chromium_qnx/build/ld-wrapper.sh" /root/qnx800/arm-blackberry-qnx8eabi/bin/ld
+    echo "  [OK] ld-wrapper.sh instalado em /root/qnx800/arm-blackberry-qnx8eabi/bin/ld"
+fi
 gn gen out/qnx-arm
 
 JOBS="${JOBS:-$(nproc)}"
