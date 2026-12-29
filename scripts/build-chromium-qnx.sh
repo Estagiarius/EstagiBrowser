@@ -413,11 +413,12 @@ if [[ -f "${PERFETTO_REGEX}" ]]; then
 import re, sys
 p = sys.argv[1]
 txt = open(p, "r", encoding="utf-8").read()
-new_txt = re.sub(r"\bRegex\(\s*Regex\s*&", "Regex(const Regex&", txt)
-new_txt = re.sub(r"\boperator=\(\s*Regex\s*&", "operator=(const Regex&", new_txt)
+new_txt = re.sub(r"\bconst\s+Regex\s*&&", "Regex&&", txt)
+new_txt = re.sub(r"\bRegex\(\s*Regex\s*&(?!&)", "Regex(const Regex&", new_txt)
+new_txt = re.sub(r"\boperator=\(\s*Regex\s*&(?!&)", "operator=(const Regex&", new_txt)
 if new_txt != txt:
     open(p, "w", encoding="utf-8").write(new_txt)
-    print("  [OK] Perfetto regex.h patcheado (const em copy ctor/assign para libstdc++ <optional>).")
+    print("  [OK] Perfetto regex.h patcheado (const apenas em copy ctor/assign; move ctor/assign preservado).")
 PY
 fi
 
