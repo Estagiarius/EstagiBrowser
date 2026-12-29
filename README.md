@@ -76,6 +76,8 @@ SKIP_SYNC=1 ./scripts/build-chromium-qnx.sh
 
 O script prepara o commit base compatível do Chromium 120, aplica os patches QNX de `engine/chromium_qnx/` e executa o integrador idempotente `apply_estagibrowser_integration.py`, compila `content_shell` em etapas (`base` → `skia` → `v8` → `blink` → `content_shell`) com `args.gn` + `ld-wrapper.sh`, ajusta o interpretador ELF via `patchelf` (`ldqnx.so.2`, sem empacotar `ldqnx.so.2`/`libsafe_strlen.so`) e deposita binário, bibliotecas `.so` (quando `COMPONENT_BUILD=1`) e `.pak`/`icudtl.dat`/`snapshot_blob.bin` em `third_party/chromium-prebuilt/`.
 
+- **Google Colab (Google AI Pro / Colab Pro High-RAM, sem Docker):** abra [notebooks/build_chromium_qnx_colab.ipynb](notebooks/build_chromium_qnx_colab.ipynb) diretamente no Colab ([Abrir no Google Colab](https://colab.research.google.com/github/Estagiarius/EstagiBrowser/blob/feat/estagibrowser-v1/notebooks/build_chromium_qnx_colab.ipynb)), que usa `scripts/extract-sysroot-no-docker.py` para extrair o sysroot de `sw7ft/bb10-gcc9:latest` via Registry v2 API e salva o pacote final no Google Drive.
+
 ### 4. Empacotamento `.bar` Não Assinado (`-devMode`)
 
 ```bash
