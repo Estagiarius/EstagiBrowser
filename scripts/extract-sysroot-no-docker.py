@@ -19,6 +19,7 @@ DEFAULT_PREFIXES = (
     "root/bbndk",
     "root/qnx800",
     "root/qnx",
+    "root/toolchain-gcc9-archive",
     "qnx800",
     "opt/",
     "usr/local/",
