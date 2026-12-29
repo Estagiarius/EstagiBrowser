@@ -304,6 +304,11 @@ open(p, "w", encoding="utf-8").write(txt)
 PY
     echo "  [OK] Perfetto build_config.h patcheado para suportar __QNX__."
 fi
+PERFETTO_USOCK="${CHROMIUM_DIR}/src/third_party/perfetto/src/base/unix_socket.cc"
+if [[ -f "${PERFETTO_USOCK}" ]] && ! grep -q "<sys/time.h>" "${PERFETTO_USOCK}"; then
+    sed -i '1i #include <sys/time.h>' "${PERFETTO_USOCK}"
+    echo "  [OK] Perfetto unix_socket.cc patcheado (#include <sys/time.h>)."
+fi
 
 echo "=== [4/7] Configurando wrapper ld.lld-17 (RTA03) e GN args (RTA02) ==="
 mkdir -p out/qnx-arm
