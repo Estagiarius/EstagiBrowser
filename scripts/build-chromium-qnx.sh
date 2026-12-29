@@ -297,6 +297,10 @@ if changed > 0:
     print(f"  [OK] /root/qnx800/include/math.h atualizado ({changed} linhas ajustadas; apenas _TGEN_R2/RC2/RI/RX/R3 desabilitados).")
 PY
         fi
+        if [[ -f /root/qnx800/include/sys/resource.h ]] && ! grep -q "QNX_CLANG_RESOURCE_TIMEVAL_FIX" /root/qnx800/include/sys/resource.h; then
+            sed -i '1i /* QNX_CLANG_RESOURCE_TIMEVAL_FIX */\n#include <sys/time.h>' /root/qnx800/include/sys/resource.h
+            echo "  [OK] /root/qnx800/include/sys/resource.h patcheado (#include <sys/time.h>)."
+        fi
     fi
 fi
 
