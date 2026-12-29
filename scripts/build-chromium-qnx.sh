@@ -479,6 +479,22 @@ if [[ -f "${SK_USER_CFG}" ]] && ! grep -q "QNX_SK_BUILD_FOR_UNIX" "${SK_USER_CFG
     sed -i '1i /* QNX_SK_BUILD_FOR_UNIX */\n#if defined(__QNX__) && !defined(SK_BUILD_FOR_UNIX)\n#define SK_BUILD_FOR_UNIX\n#endif' "${SK_USER_CFG}"
     echo "  [OK] skia/config/SkUserConfig.h patcheado (SK_BUILD_FOR_UNIX no __QNX__)."
 fi
+SK_LOCALE_SETTER="${CHROMIUM_DIR}/src/third_party/skia/src/gpu/ganesh/GrAutoLocaleSetter.h"
+if [[ -f "${SK_LOCALE_SETTER}" ]] && ! grep -q "__QNX__" "${SK_LOCALE_SETTER}"; then
+    python3 - "${SK_LOCALE_SETTER}" <<'PY'
+import sys
+p = sys.argv[1]
+txt = open(p, "r", encoding="utf-8").read()
+if "defined(__UCLIBC__)" in txt:
+    txt = txt.replace("defined(__UCLIBC__)", "(defined(__UCLIBC__) || defined(__QNX__))", 1)
+elif "defined(SK_BUILD_FOR_ANDROID)" in txt:
+    txt = txt.replace("defined(SK_BUILD_FOR_ANDROID)", "(defined(SK_BUILD_FOR_ANDROID) || defined(__QNX__))", 1)
+else:
+    raise SystemExit("Guarda esperada nao encontrada em GrAutoLocaleSetter.h")
+open(p, "w", encoding="utf-8").write(txt)
+print("  [OK] Skia GrAutoLocaleSetter.h patcheado (HAVE_LOCALE_T=0 no __QNX__).")
+PY
+fi
 
 echo "=== [4/7] Configurando wrapper ld.lld-17 (RTA03) e GN args (RTA02) ==="
 mkdir -p out/qnx-arm
