@@ -219,21 +219,24 @@ p = sys.argv[1]
 lines = open(p, "r", encoding="utf-8", errors="ignore").readlines()
 out = []
 changed = 0
-pat_disable = re.compile(r"^\s*_TGEN_[A-Z0-9_]+\s*\(")
-pat_keep_log2 = re.compile(r"_TGEN_[A-Z0-9_]+\s*\(\s*log2\s*\)")
+pat_multi = re.compile(r"^\s*_TGEN_(?:R2|RC2|RI|RX|R3)\s*\(")
 prefix = "/* QNX_CLANG_MATH_TGEN_FIX */ // "
 for line in lines:
-    if line.startswith(prefix) and pat_keep_log2.search(line):
-        out.append(line[len(prefix):])
-        changed += 1
-    elif pat_disable.match(line) and not pat_keep_log2.search(line):
+    if line.startswith(prefix):
+        orig = line[len(prefix):]
+        if not pat_multi.match(orig):
+            out.append(orig)
+            changed += 1
+        else:
+            out.append(line)
+    elif pat_multi.match(line):
         out.append(prefix + line)
         changed += 1
     else:
         out.append(line)
 if changed > 0:
     open(p, "w", encoding="utf-8").writelines(out)
-    print(f"  [OK] /root/qnx800/include/math.h atualizado ({changed} linhas ajustadas; _TGEN_R(log2) preservado).")
+    print(f"  [OK] /root/qnx800/include/math.h atualizado ({changed} linhas ajustadas; apenas _TGEN_R2/RC2/RI/RX/R3 desabilitados).")
 PY
         fi
     fi
