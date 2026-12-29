@@ -123,6 +123,24 @@ fi
 if [[ -d /root/qnx800 ]]; then
     export QNX_HOST="${QNX_HOST:-/root/qnx800}"
     export QNX_TARGET="${QNX_TARGET:-/root/qnx800}"
+    if [[ -d /root/qnx800/include && ! -f /root/qnx800/include/link.h ]]; then
+        cat > /root/qnx800/include/link.h <<'EOF'
+#ifndef _QNX_COMPAT_LINK_H_
+#define _QNX_COMPAT_LINK_H_
+#include <stdint.h>
+#if __has_include(<sys/elf.h>)
+#include <sys/elf.h>
+#endif
+#if __has_include(<sys/link.h>)
+#include <sys/link.h>
+#endif
+#ifndef ElfW
+#define ElfW(type) Elf32_##type
+#endif
+#endif
+EOF
+        echo "  [OK] Shim /root/qnx800/include/link.h criado para compatibilidade QNX."
+    fi
 fi
 
 echo "=== [4/7] Configurando wrapper ld.lld-17 (RTA03) e GN args (RTA02) ==="
