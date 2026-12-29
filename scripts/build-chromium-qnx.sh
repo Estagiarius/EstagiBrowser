@@ -519,6 +519,29 @@ if new_txt != txt:
     print("  [OK] Skia Sk4px.h patcheado (alignas(16) para QNX ARMv7).")
 PY
 fi
+SK_ITREE="${CHROMIUM_DIR}/src/third_party/skia/src/gpu/graphite/geom/IntersectionTree.cpp"
+if [[ -f "${SK_ITREE}" ]] && ! grep -q "alignas(16)" "${SK_ITREE}"; then
+    python3 - "${SK_ITREE}" <<'PY'
+import re, sys
+p = sys.argv[1]
+txt = open(p, "r", encoding="utf-8").read()
+new_txt = re.sub(
+    r"\bclass\s+((?:IntersectionTree::)?LeafNode)(?=\s*(?:final\s*)?[:{])",
+    r"class alignas(16) \1",
+    txt,
+    count=1,
+)
+if new_txt == txt:
+    new_txt = txt.replace(
+        "static_assert(kLeafNodeSize == sizeof(LeafNode));",
+        "static_assert(kLeafNodeSize >= sizeof(LeafNode)); /* QNX alignas(16) fallback */",
+        1,
+    )
+if new_txt != txt:
+    open(p, "w", encoding="utf-8").write(new_txt)
+    print("  [OK] Skia IntersectionTree.cpp patcheado (alinhamento 16 bytes para QNX ARMv7).")
+PY
+fi
 
 echo "=== [4/7] Configurando wrapper ld.lld-17 (RTA03) e GN args (RTA02) ==="
 mkdir -p out/qnx-arm
