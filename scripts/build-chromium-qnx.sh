@@ -563,6 +563,57 @@ if [[ -f "${V8_STRINGS_H}" ]] && ! grep -q "<stdarg.h>" "${V8_STRINGS_H}"; then
     sed -i '1i #include <stdarg.h>' "${V8_STRINGS_H}"
     echo "  [OK] V8 strings.h patcheado (#include <stdarg.h>)."
 fi
+V8_POSIX_CC="${CHROMIUM_DIR}/src/v8/src/base/platform/platform-posix.cc"
+if [[ -f "${V8_POSIX_CC}" ]] && ! grep -q "QNX_V8_POSIX_PATCH" "${V8_POSIX_CC}"; then
+    python3 - "${V8_POSIX_CC}" <<'PY'
+import sys
+p = sys.argv[1]
+txt = open(p, "r", encoding="utf-8").read()
+hdr = (
+    "/* QNX_V8_POSIX_PATCH */\n"
+    "#if defined(__QNX__)\n"
+    "#include <devctl.h>\n"
+    "#include <fcntl.h>\n"
+    "#include <sys/procfs.h>\n"
+    "#endif\n"
+)
+txt = hdr + txt
+txt = txt.replace(
+    "int ret = madvise(address, size, MADV_DONTNEED);",
+    "#if defined(__QNX__)\n"
+    "  int ret = posix_madvise(address, size, POSIX_MADV_DONTNEED);\n"
+    "#else\n"
+    "  int ret = madvise(address, size, MADV_DONTNEED);\n"
+    "#endif",
+)
+txt = txt.replace(
+    "int error = pthread_getattr_np(pthread_self(), &attr);",
+    "#if defined(__QNX__)\n"
+    "  {\n"
+    "    int _qnx_fd = open(\"/proc/self/as\", O_RDONLY);\n"
+    "    if (_qnx_fd >= 0) {\n"
+    "      procfs_status _qnx_st;\n"
+    "      memset(&_qnx_st, 0, sizeof(_qnx_st));\n"
+    "      _qnx_st.tid = pthread_self();\n"
+    "      if (devctl(_qnx_fd, DCMD_PROC_TIDSTATUS, &_qnx_st, sizeof(_qnx_st), nullptr) == EOK &&\n"
+    "          _qnx_st.stkbase != 0 && _qnx_st.stksize != 0) {\n"
+    "        close(_qnx_fd);\n"
+    "        return reinterpret_cast<uint8_t*>(static_cast<uintptr_t>(_qnx_st.stkbase)) +\n"
+    "               static_cast<size_t>(_qnx_st.stksize);\n"
+    "      }\n"
+    "      close(_qnx_fd);\n"
+    "    }\n"
+    "  }\n"
+    "  (void)attr;\n"
+    "  int error = ENOSYS;\n"
+    "#else\n"
+    "  int error = pthread_getattr_np(pthread_self(), &attr);\n"
+    "#endif",
+)
+open(p, "w", encoding="utf-8").write(txt)
+print("  [OK] V8 platform-posix.cc patcheado (posix_madvise + DCMD_PROC_TIDSTATUS no __QNX__).")
+PY
+fi
 
 echo "=== [4/7] Configurando wrapper ld.lld-17 (RTA03) e GN args (RTA02) ==="
 mkdir -p out/qnx-arm
