@@ -73,7 +73,9 @@ if [[ "${SKIP_SYNC}" != "1" ]]; then
     cd "${CHROMIUM_DIR}/src"
     git fetch origin "${BASE_COMMIT}" --depth=1 || true
     git checkout "${BASE_COMMIT}"
-    gclient sync -D --no-history
+    rm -f base/tracing/test/data/*.pftrace base/tracing/test/data/*.gz || true
+    export GCLIENT_SUPPRESS_GIT_VERSION_WARNING=1
+    gclient sync -D --no-history <<< $'\n\n\n\n\n'
 
     echo "=== [2/7] Aplicando port base QNX 120 (${QNX_PORT_REPO}) ==="
     if [[ ! -d "${QNX_PORT_DIR}/.git" ]]; then
@@ -84,6 +86,7 @@ if [[ "${SKIP_SYNC}" != "1" ]]; then
     fi
 
     echo "=== [3/7] Aplicando integracao Cascades + IPC EstagiBrowser ==="
+    mkdir -p "${CHROMIUM_DIR}/src/ui/ozone/platform/qnx_screen"
     cp -v "${ROOT}/engine/chromium_qnx/src/ui/ozone/platform/qnx_screen/"* \
         "${CHROMIUM_DIR}/src/ui/ozone/platform/qnx_screen/"
     cp -v "${ROOT}/engine/chromium_qnx/src/content/shell/browser/"* \
