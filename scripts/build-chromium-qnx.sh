@@ -202,6 +202,51 @@ EOF
     fi
 fi
 
+# Patch idempotente para subrepo BoringSSL: BB10/QNX nao exporta getentropy() na libc
+BSSL_GETENTROPY="${CHROMIUM_DIR}/src/third_party/boringssl/src/crypto/rand_extra/getentropy.c"
+if [[ -f "${BSSL_GETENTROPY}" ]] && ! grep -q "qnx_bb10_getentropy" "${BSSL_GETENTROPY}"; then
+    python3 - "${BSSL_GETENTROPY}" <<'PY'
+import sys
+path = sys.argv[1]
+txt = open(path, "r", encoding="utf-8").read()
+anchor = "void CRYPTO_sysrand("
+patch = """#if defined(__QNX__)
+#include <errno.h>
+#include <fcntl.h>
+#include <unistd.h>
+static int qnx_bb10_getentropy(void *buf, size_t len) {
+  int fd = open("/dev/urandom", O_RDONLY);
+  if (fd < 0) return -1;
+  unsigned char *p = (unsigned char *)buf;
+  size_t rem = len;
+  while (rem > 0) {
+    ssize_t n = read(fd, p, rem);
+    if (n < 0) {
+      if (errno == EINTR) continue;
+      close(fd);
+      return -1;
+    }
+    if (n == 0) {
+      close(fd);
+      return -1;
+    }
+    p += (size_t)n;
+    rem -= (size_t)n;
+  }
+  close(fd);
+  return 0;
+}
+#define getentropy qnx_bb10_getentropy
+#endif
+
+"""
+assert anchor in txt, "Anchor void CRYPTO_sysrand( nao encontrado em getentropy.c"
+txt = txt.replace(anchor, patch + anchor, 1)
+open(path, "w", encoding="utf-8").write(txt)
+PY
+    echo "  [OK] BoringSSL getentropy.c patcheado para usar /dev/urandom no QNX."
+fi
+
 echo "=== [4/7] Configurando wrapper ld.lld-17 (RTA03) e GN args (RTA02) ==="
 mkdir -p out/qnx-arm
 sed \
