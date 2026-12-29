@@ -507,6 +507,18 @@ if new_txt != txt:
     print("  [OK] Skia SkContainers.cpp patcheado (sem malloc_usable_size no __QNX__).")
 PY
 fi
+SK_4PX="${CHROMIUM_DIR}/src/third_party/skia/src/core/Sk4px.h"
+if [[ -f "${SK_4PX}" ]] && ! grep -q "alignas(16) Sk4px" "${SK_4PX}"; then
+    python3 - "${SK_4PX}" <<'PY'
+import re, sys
+p = sys.argv[1]
+txt = open(p, "r", encoding="utf-8").read()
+new_txt = re.sub(r"\bclass\s+Sk4px(\s*[:{])", r"class alignas(16) Sk4px\1", txt, count=1)
+if new_txt != txt:
+    open(p, "w", encoding="utf-8").write(new_txt)
+    print("  [OK] Skia Sk4px.h patcheado (alignas(16) para QNX ARMv7).")
+PY
+fi
 
 echo "=== [4/7] Configurando wrapper ld.lld-17 (RTA03) e GN args (RTA02) ==="
 mkdir -p out/qnx-arm
