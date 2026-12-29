@@ -287,6 +287,24 @@ PY
     echo "  [OK] BoringSSL getentropy.c patcheado para usar /dev/urandom no QNX."
 fi
 
+# Patch idempotente para subrepo Perfetto: reconhecer __QNX__ em build_config.h (POSIX sem epoll/timerfd)
+PERFETTO_BC="${CHROMIUM_DIR}/src/third_party/perfetto/include/perfetto/base/build_config.h"
+if [[ -f "${PERFETTO_BC}" ]] && ! grep -q "__QNX__" "${PERFETTO_BC}"; then
+    python3 - "${PERFETTO_BC}" <<'PY'
+import sys
+p = sys.argv[1]
+txt = open(p, "r", encoding="utf-8").read()
+if "defined(__FreeBSD__)" in txt:
+    txt = txt.replace("defined(__FreeBSD__)", "(defined(__FreeBSD__) || defined(__QNX__))", 1)
+elif "defined(__native_client__)" in txt:
+    txt = txt.replace("defined(__native_client__)", "(defined(__native_client__) || defined(__QNX__))", 1)
+else:
+    raise SystemExit("Nenhum alvo POSIX esperado encontrado em perfetto build_config.h")
+open(p, "w", encoding="utf-8").write(txt)
+PY
+    echo "  [OK] Perfetto build_config.h patcheado para suportar __QNX__."
+fi
+
 echo "=== [4/7] Configurando wrapper ld.lld-17 (RTA03) e GN args (RTA02) ==="
 mkdir -p out/qnx-arm
 sed \
