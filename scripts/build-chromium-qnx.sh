@@ -248,6 +248,38 @@ if source.count(replacement) != 1:
     raise SystemExit(f"Failed to patch QNX control buffer in {path}")
 PY
 
+GPU_INIT="${CHROMIUM_DIR}/src/gpu/ipc/service/gpu_init.cc"
+if [[ ! -f "${GPU_INIT}" ]]; then
+    echo "ERRO: Arquivo Chromium esperado ausente: ${GPU_INIT}" >&2
+    exit 1
+fi
+python3 - "${GPU_INIT}" <<'PY'
+import sys
+
+path = sys.argv[1]
+with open(path, "r", encoding="utf-8") as f:
+    source = f.read()
+
+marker = "// QNX_VULKAN_HEADER_GUARD"
+anchor = '#include "gpu/vulkan/drm_modifiers_filter_vulkan.h"'
+replacement = (
+    "#if BUILDFLAG(ENABLE_VULKAN)\n"
+    f"{anchor}  {marker}\n"
+    "#endif"
+)
+if marker not in source:
+    if source.count(anchor) != 1:
+        raise SystemExit(
+            f"Expected exactly one {anchor!r} in {path}; found {source.count(anchor)}"
+        )
+    source = source.replace(anchor, replacement, 1)
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(source)
+
+if source.count(replacement) != 1:
+    raise SystemExit(f"Failed to guard the optional Vulkan include in {path}")
+PY
+
 if [[ ! -e /root/qnx800 && -d "${QNX_SYSROOT}" ]]; then
     ln -s "${QNX_SYSROOT}" /root/qnx800 2>/dev/null || true
 fi
