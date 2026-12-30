@@ -19,6 +19,7 @@ use_glib = false
 use_dbus = false
 enable_rust = false
 use_v8_context_snapshot = false
+use_kerberos = false  # QNX sysroot does not provide GSSAPI.
 symbol_level = 0
 blink_symbol_level = 0
 
