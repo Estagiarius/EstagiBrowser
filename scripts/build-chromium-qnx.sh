@@ -222,12 +222,61 @@ EOF
 EOF
             echo "  [OK] Shim /root/qnx800/include/endian.h criado para compatibilidade QNX."
         fi
-        if [[ -f /root/qnx800/include/ifaddrs.h ]] && ! grep -q "QNX_IFADDRS_SOCKET_FIX" /root/qnx800/include/ifaddrs.h; then
-            sed -i '0,/^#include/s//\/* QNX_IFADDRS_SOCKET_FIX *\/\n#include <sys\/socket.h>\n#include/' /root/qnx800/include/ifaddrs.h
-            if ! grep -q "QNX_IFADDRS_SOCKET_FIX" /root/qnx800/include/ifaddrs.h; then
-                sed -i '1i /* QNX_IFADDRS_SOCKET_FIX */\n#include <sys/socket.h>' /root/qnx800/include/ifaddrs.h
-            fi
-            echo "  [OK] /root/qnx800/include/ifaddrs.h patcheado (inclui sys/socket.h)."
+        if [[ -f /root/qnx800/include/ifaddrs.h ]]; then
+            python3 - /root/qnx800/include/ifaddrs.h <<'PY'
+import re
+import sys
+
+path = sys.argv[1]
+with open(path, "r", encoding="utf-8") as f:
+    original = f.read()
+
+socket_include = re.compile(r'^\s*#\s*include\s*[<"]sys/socket\.h[>"]', re.MULTILINE)
+marker = "/* QNX_IFADDRS_SOCKET_FIX */"
+include_match = socket_include.search(original)
+first_declaration = re.search(r"^\s*(?:struct|typedef)\b", original, re.MULTILINE)
+already_fixed = (
+    include_match is not None
+    and (first_declaration is None or include_match.start() < first_declaration.start())
+)
+
+if not already_fixed:
+    lines = [
+        line for line in original.splitlines(keepends=True)
+        if marker not in line and not socket_include.match(line)
+    ]
+    first_include = next(
+        (i for i, line in enumerate(lines) if re.match(r"^\s*#\s*include\b", line)),
+        None,
+    )
+    if first_include is None:
+        guard_define = next(
+            (i for i, line in enumerate(lines) if re.match(r"^\s*#\s*define\b", line)),
+            None,
+        )
+        insert_at = guard_define + 1 if guard_define is not None else 0
+    else:
+        insert_at = first_include
+    lines[insert_at:insert_at] = [
+        marker + "\n",
+        "#include <sys/socket.h>\n",
+    ]
+    patched = "".join(lines)
+    if patched != original:
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(patched)
+
+with open(path, "r", encoding="utf-8") as f:
+    patched = f.read()
+include_match = socket_include.search(patched)
+first_declaration = re.search(r"^\s*(?:struct|typedef)\b", patched, re.MULTILINE)
+if include_match is None or (
+    first_declaration is not None
+    and include_match.start() > first_declaration.start()
+):
+    raise SystemExit(f"Failed to add <sys/socket.h> to {path}")
+PY
+            echo "  [OK] /root/qnx800/include/ifaddrs.h verificado (inclui sys/socket.h)."
         fi
         if [[ ! -f /root/qnx800/include/sys/syscall.h ]]; then
             cat > /root/qnx800/include/sys/syscall.h <<'EOF'
