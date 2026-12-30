@@ -610,6 +610,18 @@ open(p, "w", encoding="utf-8").write(shim + txt)
 print("  [OK] CED basictypes.h patcheado (typedefs intN/uintN para QNX).")
 PY
 fi
+MCU_TONES="${CHROMIUM_DIR}/src/third_party/material_color_utilities/src/cpp/palettes/tones.cc"
+if [[ -f "${MCU_TONES}" ]] && ! grep -q "QNX_STD_ROUND" "${MCU_TONES}"; then
+    python3 - "${MCU_TONES}" <<'PY'
+import re, sys
+p = sys.argv[1]
+txt = open(p, "r", encoding="utf-8").read()
+new_txt = re.sub(r"(?<![\w:.>])round\(", "std::round(", txt)
+new_txt = "// QNX_STD_ROUND\n#include <cmath>\n" + new_txt
+open(p, "w", encoding="utf-8").write(new_txt)
+print("  [OK] material_color_utilities tones.cc patcheado (std::round).")
+PY
+fi
 SK_ITREE="${CHROMIUM_DIR}/src/third_party/skia/src/gpu/graphite/geom/IntersectionTree.cpp"
 if [[ -f "${SK_ITREE}" ]] && ! grep -q "alignas(16)" "${SK_ITREE}"; then
     python3 - "${SK_ITREE}" <<'PY'
