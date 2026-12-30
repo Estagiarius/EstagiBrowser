@@ -186,6 +186,37 @@ if source.count(f"config.emplace(Config{{}});  {marker}") != 1:
     raise SystemExit(f"Failed to patch optional Config initialization in {path}")
 PY
 
+WEBRTC_RTP_HEADER_EXTENSIONS="${CHROMIUM_DIR}/src/third_party/webrtc/modules/rtp_rtcp/source/rtp_header_extensions.cc"
+if [[ ! -f "${WEBRTC_RTP_HEADER_EXTENSIONS}" ]]; then
+    echo "ERRO: Arquivo WebRTC esperado ausente: ${WEBRTC_RTP_HEADER_EXTENSIONS}" >&2
+    exit 1
+fi
+python3 - "${WEBRTC_RTP_HEADER_EXTENSIONS}" <<'PY'
+import sys
+
+path = sys.argv[1]
+with open(path, "r", encoding="utf-8") as f:
+    source = f.read()
+
+marker = "// QNX_STD_STRNLEN"
+if marker not in source:
+    anchor = "str->assign(cstr, strnlen(cstr, data.size()));"
+    if source.count(anchor) != 1:
+        raise SystemExit(
+            f"Expected exactly one {anchor!r} in {path}; found {source.count(anchor)}"
+        )
+    source = source.replace(
+        anchor,
+        "str->assign(cstr, std::strnlen(cstr, data.size()));  " + marker,
+        1,
+    )
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(source)
+
+if source.count(f"str->assign(cstr, std::strnlen(cstr, data.size()));  {marker}") != 1:
+    raise SystemExit(f"Failed to qualify QNX strnlen call in {path}")
+PY
+
 if [[ ! -e /root/qnx800 && -d "${QNX_SYSROOT}" ]]; then
     ln -s "${QNX_SYSROOT}" /root/qnx800 2>/dev/null || true
 fi
