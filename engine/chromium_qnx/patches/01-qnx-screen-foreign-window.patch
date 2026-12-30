@@ -1,0 +1,36 @@
+--- a/ui/ozone/platform/qnx_screen/BUILD.gn
++++ b/ui/ozone/platform/qnx_screen/BUILD.gn
+@@ -12,6 +12,8 @@ source_set("qnx_screen") {
+     "ozone_platform_qnx_screen.h",
+     "qnx_screen_event_source.cc",
+     "qnx_screen_event_source.h",
++    "qnx_screen_foreign_window.cc",
++    "qnx_screen_foreign_window.h",
+     "qnx_screen_gl_ozone_egl.cc",
+     "qnx_screen_gl_ozone_egl.h",
+     "qnx_screen_surface_factory.cc",
+--- a/ui/ozone/platform/qnx_screen/qnx_screen_window.cc
++++ b/ui/ozone/platform/qnx_screen/qnx_screen_window.cc
+@@ -6,6 +6,7 @@
+ #include "ui/ozone/platform/qnx_screen/qnx_screen_window.h"
+ 
+ #include "base/command_line.h"
++#include "ui/ozone/platform/qnx_screen/qnx_screen_foreign_window.h"
+ #include "ui/ozone/platform/qnx_screen/qnx_screen_window_manager.h"
+ 
+ namespace ui {
+@@ -30,6 +31,15 @@ QnxScreenWindow::QnxScreenWindow(PlatformWindowDelegate* delegate,
+   const bool gl_mode =
+       !base::CommandLine::ForCurrentProcess()->HasSwitch("disable-gpu");
+   // Attach as SCREEN_CHILD_WINDOW into BB10_WINDOW_GROUP when launched by Cascades.
++  if (std::getenv("BB10_WINDOW_GROUP")) {
++    foreign_window_ = std::make_unique<QnxScreenForeignWindow>();
++    if (foreign_window_->Initialize(ctx_, bounds_.width(), bounds_.height(), gl_mode)) {
++      window_ = foreign_window_->window();
++      delegate_->OnAcceleratedWidgetAvailable(widget_);
++      return;
++    }
++  }
+ }
+ 
+ }  // namespace ui

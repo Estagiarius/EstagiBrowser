@@ -1,0 +1,52 @@
+--- a/content/shell/BUILD.gn
++++ b/content/shell/BUILD.gn
+@@ -112,6 +112,8 @@ static_library("content_shell_lib") {
+     "browser/shell.h",
+     "browser/shell_browser_context.cc",
+     "browser/shell_browser_context.h",
++    "browser/qnx_ipc_bridge.cc",
++    "browser/qnx_ipc_bridge.h",
+     "browser/shell_download_manager_delegate.cc",
+     "browser/shell_download_manager_delegate.h",
+   ]
+--- a/content/shell/browser/shell_browser_main_parts.cc
++++ b/content/shell/browser/shell_browser_main_parts.cc
+@@ -5,6 +5,7 @@
+ #include "content/shell/browser/shell_browser_main_parts.h"
+ 
+ #include "base/functional/bind.h"
++#include "content/shell/browser/qnx_ipc_bridge.h"
+ #include "content/shell/browser/shell.h"
+ 
+ namespace content {
+@@ -22,6 +23,11 @@ int ShellBrowserMainParts::PreMainMessageLoopRun() {
+   Shell::Initialize(CreateShellPlatformDelegate());
++#if BUILDFLAG(IS_QNX)
++  if (QnxIpcBridge::GetInstance()->StartFromEnv()) {
++    QnxIpcBridge::GetInstance()->NotifyReady("egl", std::getenv("BB10_WINDOW_GROUP") != nullptr);
++  }
++#endif
+   return 0;
+ }
+ 
+--- a/content/shell/browser/shell_download_manager_delegate.cc
++++ b/content/shell/browser/shell_download_manager_delegate.cc
+@@ -6,6 +6,7 @@
+ 
+ #include "base/files/file_path.h"
++#include "content/shell/browser/qnx_ipc_bridge.h"
+ #include "content/public/browser/download_item_utils.h"
+ 
+ namespace content {
+@@ -24,6 +25,11 @@ bool ShellDownloadManagerDelegate::DetermineDownloadTarget(
+   // Route BB10 downloads into /accounts/1000/shared/downloads and notify Cascades via IPC.
++#if BUILDFLAG(IS_QNX)
++  const char* dl_dir = std::getenv("ESTAGIBROWSER_DOWNLOAD_DIR");
++  if (!dl_dir || !dl_dir[0]) dl_dir = "/accounts/1000/shared/downloads";
++  QnxIpcBridge::GetInstance()->NotifyDownloadRequested(
++      0, item->GetGuid(), item->GetURL().spec(),
++      item->GetSuggestedFilename(), item->GetMimeType(),
++      item->GetTotalBytes(), std::string(dl_dir) + "/" + item->GetSuggestedFilename());
++#endif
+   return true;
+ }

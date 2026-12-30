@@ -1,6 +1,6 @@
-build/
-third_party/chromium-src/
-third_party/chromium-prebuilt/
+/build/
+/third_party/chromium-src/
+/third_party/chromium-prebuilt/
 *.bar
 *.bar.sha256
 *.o
