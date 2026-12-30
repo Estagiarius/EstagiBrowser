@@ -53,13 +53,38 @@ if [[ "${ALLOW_LOW_SPEC:-0}" != "1" ]]; then
     fi
 fi
 
-for tool in git python3 ninja gn patchelf clang-17 ld.lld-17 llvm-ar-17 readelf pkg-config; do
+for tool in git python3 ninja gn patchelf clang-17 clang++-17 ld.lld-17 llvm-ar-17 readelf pkg-config; do
     if ! command -v "${tool}" >/dev/null 2>&1; then
         echo "ERRO: Ferramenta obrigatoria ausente no PATH: ${tool}" >&2
         echo "Construa e execute dentro da imagem docker/Dockerfile.chromium-qnx." >&2
         exit 1
     fi
 done
+
+verify_x86_multilib_headers() {
+    printf '#include <atomic>\nint main() { return 0; }\n' |
+        clang++-17 -m32 -mfpmath=sse -msse3 -std=c++20 -x c++ -fsyntax-only -
+}
+
+if ! verify_x86_multilib_headers >/dev/null 2>&1; then
+    if [[ "${EUID}" -eq 0 ]] && command -v apt-get >/dev/null 2>&1; then
+        echo "=== Headers C++ x86 de 32 bits ausentes; reparando dependencias multilib ==="
+        dpkg --add-architecture i386
+        apt-get update -qq
+        apt-get install -y -qq --no-install-recommends \
+            g++-multilib gcc-multilib libc6:i386 libstdc++6:i386
+    else
+        echo "ERRO: clang++-17 -m32 nao encontra o header C++ <atomic>." >&2
+        echo "Instale g++-multilib, gcc-multilib, libc6:i386 e libstdc++6:i386 no host." >&2
+        exit 1
+    fi
+fi
+
+if ! verify_x86_multilib_headers; then
+    echo "ERRO: headers C++ x86 de 32 bits continuam indisponiveis apos instalar multilib." >&2
+    echo "Verifique a deteccao do GCC pelo clang++-17 e o resultado de: clang++-17 -m32 -v -E -x c++ /dev/null" >&2
+    exit 1
+fi
 
 mkdir -p "${CHROMIUM_DIR}" "${OUT_PREBUILT}/lib"
 
