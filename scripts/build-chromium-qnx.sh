@@ -53,7 +53,7 @@ if [[ "${ALLOW_LOW_SPEC:-0}" != "1" ]]; then
     fi
 fi
 
-for tool in git python3 ninja gn patchelf clang-17 ld.lld-17 readelf; do
+for tool in git python3 ninja gn patchelf clang-17 ld.lld-17 readelf pkg-config; do
     if ! command -v "${tool}" >/dev/null 2>&1; then
         echo "ERRO: Ferramenta obrigatoria ausente no PATH: ${tool}" >&2
         echo "Construa e execute dentro da imagem docker/Dockerfile.chromium-qnx." >&2
@@ -1168,6 +1168,20 @@ PY
 fi
 
 echo "=== [4/7] Configurando wrapper ld.lld-17 (RTA03) e GN args (RTA02) ==="
+if ! pkg-config --exists nss; then
+    echo "=== Instalando bibliotecas NSS/NSPR do host para clang_x64 ==="
+    if [[ "${EUID}" -ne 0 ]] || ! command -v apt-get >/dev/null 2>&1; then
+        echo "ERRO: pkg-config nao encontrou nss.pc. Instale libnss3-dev e libnspr4-dev no host." >&2
+        exit 1
+    fi
+    export DEBIAN_FRONTEND=noninteractive
+    apt-get update -qq
+    apt-get install -y -qq --no-install-recommends libnss3-dev libnspr4-dev
+    if ! pkg-config --exists nss; then
+        echo "ERRO: nss.pc continua indisponivel apos instalar libnss3-dev." >&2
+        exit 1
+    fi
+fi
 mkdir -p out/qnx-arm
 sed \
     -e "s|@IS_COMPONENT_BUILD@|${GN_COMPONENT_BUILD}|g" \
