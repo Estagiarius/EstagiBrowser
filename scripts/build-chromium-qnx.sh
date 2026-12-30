@@ -398,7 +398,7 @@ p = sys.argv[1]
 lines = open(p, "r", encoding="utf-8", errors="ignore").readlines()
 out = []
 changed = 0
-pat_multi = re.compile(r"^\s*(?:_TGEN_(?:R2|RC2|RI|RX|R3)\s*\(|_TGEN_R\w*\s*\(\s*\(?\s*(?:cbrt|acos|asin|atan|ceil|cos|cosh|exp|fabs|floor|log|log10|sin|sinh|sqrt|tan|tanh)\s*\)?\s*\))")
+pat_multi = re.compile(r"^\s*(?:_TGEN_(?:R2|RC2|RI|RX|R3)\s*\(|_TGEN_R\w*\s*\(\s*\(?\s*(?:round|cbrt|acos|asin|atan|ceil|cos|cosh|exp|fabs|floor|log|log10|sin|sinh|sqrt|tan|tanh)\s*\)?\s*\))")
 prefix = "/* QNX_CLANG_MATH_TGEN_FIX */ // "
 for line in lines:
     if line.startswith(prefix):
@@ -415,7 +415,7 @@ for line in lines:
         out.append(line)
 if changed > 0:
     open(p, "w", encoding="utf-8").writelines(out)
-    print(f"  [OK] /root/qnx800/include/math.h atualizado ({changed} linhas ajustadas; apenas _TGEN_R2/RC2/RI/RX/R3 desabilitados).")
+    print(f"  [OK] /root/qnx800/include/math.h atualizado ({changed} templates conflitantes com libstdc++ desabilitados).")
 PY
         fi
         if [[ -f /root/qnx800/include/sys/resource.h ]] && ! grep -q "QNX_CLANG_RESOURCE_TIMEVAL_FIX" /root/qnx800/include/sys/resource.h; then
