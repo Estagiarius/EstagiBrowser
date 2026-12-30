@@ -683,6 +683,20 @@ open(p, "w", encoding="utf-8").write(txt)
 print("  [OK] V8 type-parser.h patcheado (qnx_v8_compat::stoul/stoull/stof/stod).")
 PY
 fi
+V8_WASM_SIZES="${CHROMIUM_DIR}/src/v8/src/wasm/std-object-sizes.h"
+if [[ -f "${V8_WASM_SIZES}" ]] && grep -q "&& V8_TARGET_OS_LINUX &&" "${V8_WASM_SIZES}"; then
+    python3 - "${V8_WASM_SIZES}" <<'PY'
+import sys
+p = sys.argv[1]
+txt = open(p, "r", encoding="utf-8").read()
+txt = txt.replace(
+    "#if V8_TARGET_ARCH_X64 && defined(__clang__) && V8_TARGET_OS_LINUX &&",
+    "#if defined(V8_TARGET_ARCH_X64) && defined(__clang__) && defined(V8_TARGET_OS_LINUX) &&",
+)
+open(p, "w", encoding="utf-8").write(txt)
+print("  [OK] V8 std-object-sizes.h patcheado (defined(V8_TARGET_OS_LINUX)).")
+PY
+fi
 
 echo "=== [4/7] Configurando wrapper ld.lld-17 (RTA03) e GN args (RTA02) ==="
 mkdir -p out/qnx-arm
