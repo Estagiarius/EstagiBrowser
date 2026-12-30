@@ -343,10 +343,10 @@ import re, sys
 p = sys.argv[1]
 txt = open(p, "r", encoding="utf-8", errors="ignore").read()
 if "QNX_CLANG_MAJOR_MINOR_FIX" in txt:
-    new_txt = txt.replace("(dev_t ", "(__DEV_T ")
+    new_txt = txt.replace("(dev_t ", "(unsigned int ").replace("(__DEV_T ", "(unsigned int ")
     if new_txt != txt:
         open(p, "w", encoding="utf-8").write(new_txt)
-        print("  [OK] /root/qnx800/include/sys/types.h atualizado (dev_t -> __DEV_T).")
+        print("  [OK] /root/qnx800/include/sys/types.h atualizado (-> unsigned int).")
 else:
     pat = re.compile(
         r"^[ \t]*#[ \t]*define[ \t]+(minor|major)\s*\(([^)]+)\)[ \t]+(.+)$",
@@ -359,7 +359,7 @@ else:
             f"#ifndef __cplusplus\n"
             f"#define {name}({arg}) {body}\n"
             f"#else\n"
-            f"static inline int {name}(__DEV_T {arg}) {{ return {body}; }}\n"
+            f"static inline int {name}(unsigned int {arg}) {{ return {body}; }}\n"
             f"#endif"
         )
     new_txt, n = pat.subn(repl, txt)
