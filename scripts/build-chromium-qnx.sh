@@ -53,7 +53,7 @@ if [[ "${ALLOW_LOW_SPEC:-0}" != "1" ]]; then
     fi
 fi
 
-for tool in git python3 ninja gn patchelf clang-17 ld.lld-17 readelf pkg-config; do
+for tool in git python3 ninja gn patchelf clang-17 ld.lld-17 llvm-ar-17 readelf pkg-config; do
     if ! command -v "${tool}" >/dev/null 2>&1; then
         echo "ERRO: Ferramenta obrigatoria ausente no PATH: ${tool}" >&2
         echo "Construa e execute dentro da imagem docker/Dockerfile.chromium-qnx." >&2
@@ -157,6 +157,31 @@ elif marker not in source:
 
 if source.count(marker) != 1 or '"-include", "bit"' in source:
     raise SystemExit(f"Failed to remove unavailable C++20 bit header from {path}")
+PY
+
+LLVM_AR="$(command -v llvm-ar-17)"
+python3 - "${QNX_BUILD_CONFIG}" "${LLVM_AR}" <<'PY'
+import json
+import sys
+
+path = sys.argv[1]
+with open(path, "r", encoding="utf-8") as f:
+    source = f.read()
+
+old_comment = "# GCC 9.3 for assembler, archiver, linker (has correct QNX library paths)"
+new_comment = "# GCC 9.3 for linking; llvm-ar creates target object archives."
+old_ar = '  ar = "/root/qnx800/bin/arm-blackberry-qnx8eabi-ar"'
+new_ar = f"  ar = {json.dumps(sys.argv[2])}"
+
+if old_ar in source:
+    source = source.replace(old_ar, new_ar, 1)
+if old_comment in source:
+    source = source.replace(old_comment, new_comment, 1)
+with open(path, "w", encoding="utf-8") as f:
+    f.write(source)
+
+if source.count(new_ar) != 1 or old_ar in source:
+    raise SystemExit(f"Failed to configure LLVM archiver in {path}")
 PY
 
 DEVTOOLS_DIR="${CHROMIUM_DIR}/src/third_party/devtools-frontend/src"
