@@ -160,13 +160,17 @@ PY
 }
 if ! verify_devtools_node_modules; then
     echo "=== Corrigindo dependencias Node do DevTools com package-lock.json ==="
-    if [[ ! -x "${DEVTOOLS_NODE_BIN}/npm" ]]; then
-        echo "ERRO: npm do Chromium ausente: ${DEVTOOLS_NODE_BIN}/npm" >&2
+    NPM_BIN="${DEVTOOLS_NODE_BIN}/npm"
+    if [[ ! -x "${NPM_BIN}" ]]; then
+        NPM_BIN="$(command -v npm || true)"
+    fi
+    if [[ -z "${NPM_BIN}" ]]; then
+        echo "ERRO: npm nao encontrado no Node do Chromium nem no PATH do ambiente." >&2
         exit 1
     fi
     (
         cd "${DEVTOOLS_DIR}"
-        export PATH="${DEVTOOLS_NODE_BIN}:${PATH}"
+        export PATH="${DEVTOOLS_NODE_BIN}:$(dirname "${NPM_BIN}"):${PATH}"
         python3 scripts/deps/manage_node_deps.py
     )
     if ! verify_devtools_node_modules; then
