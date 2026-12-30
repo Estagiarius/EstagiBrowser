@@ -222,6 +222,13 @@ EOF
 EOF
             echo "  [OK] Shim /root/qnx800/include/endian.h criado para compatibilidade QNX."
         fi
+        if [[ -f /root/qnx800/include/ifaddrs.h ]] && ! grep -q "QNX_IFADDRS_SOCKET_FIX" /root/qnx800/include/ifaddrs.h; then
+            sed -i '0,/^#include/s//\/* QNX_IFADDRS_SOCKET_FIX *\/\n#include <sys\/socket.h>\n#include/' /root/qnx800/include/ifaddrs.h
+            if ! grep -q "QNX_IFADDRS_SOCKET_FIX" /root/qnx800/include/ifaddrs.h; then
+                sed -i '1i /* QNX_IFADDRS_SOCKET_FIX */\n#include <sys/socket.h>' /root/qnx800/include/ifaddrs.h
+            fi
+            echo "  [OK] /root/qnx800/include/ifaddrs.h patcheado (inclui sys/socket.h)."
+        fi
         if [[ ! -f /root/qnx800/include/sys/syscall.h ]]; then
             cat > /root/qnx800/include/sys/syscall.h <<'EOF'
 #ifndef _QNX_COMPAT_SYS_SYSCALL_H_
