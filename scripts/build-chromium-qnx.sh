@@ -307,6 +307,25 @@ if source.count(marker) != 1 or "#include <vulkan/vulkan_core.h>" in source:
     raise SystemExit(f"Failed to remove unused Vulkan include from {path}")
 PY
 
+FFMPEG_AVCONFIG="${CHROMIUM_DIR}/src/third_party/ffmpeg/chromium/config/Chromium/qnx/arm-neon/libavutil/avconfig.h"
+if [[ ! -f "${FFMPEG_AVCONFIG}" ]]; then
+    mkdir -p "$(dirname "${FFMPEG_AVCONFIG}")"
+    cat > "${FFMPEG_AVCONFIG}" <<'EOF'
+#ifndef AVUTIL_AVCONFIG_H
+#define AVUTIL_AVCONFIG_H
+
+#define AV_HAVE_BIGENDIAN 0
+#define AV_HAVE_FAST_UNALIGNED 0
+
+#endif  // AVUTIL_AVCONFIG_H
+EOF
+    echo "  [OK] FFmpeg avconfig.h criado para QNX ARMv7 little-endian."
+fi
+if ! grep -q '^#define AV_HAVE_BIGENDIAN 0$' "${FFMPEG_AVCONFIG}"; then
+    echo "ERRO: ${FFMPEG_AVCONFIG} não está configurado como little-endian." >&2
+    exit 1
+fi
+
 if [[ ! -e /root/qnx800 && -d "${QNX_SYSROOT}" ]]; then
     ln -s "${QNX_SYSROOT}" /root/qnx800 2>/dev/null || true
 fi
