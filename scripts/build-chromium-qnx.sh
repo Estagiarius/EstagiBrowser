@@ -117,6 +117,48 @@ else
     cd "${CHROMIUM_DIR}/src"
 fi
 
+WEBRTC_NET_TEST_HELPERS="${CHROMIUM_DIR}/src/third_party/webrtc/rtc_base/net_test_helpers.cc"
+if [[ ! -f "${WEBRTC_NET_TEST_HELPERS}" ]]; then
+    echo "ERRO: Arquivo WebRTC esperado ausente: ${WEBRTC_NET_TEST_HELPERS}" >&2
+    exit 1
+fi
+python3 - "${WEBRTC_NET_TEST_HELPERS}" <<'PY'
+import re
+import sys
+
+path = sys.argv[1]
+with open(path, "r", encoding="utf-8") as f:
+    source = f.read()
+
+marker = "// QNX_SOCKET_HEADERS_FOR_NET_TEST_HELPERS"
+if marker not in source:
+    first_include = re.search(r"^\s*#\s*include\b", source, re.MULTILINE)
+    if first_include is None:
+        raise SystemExit(f"No include anchor found in {path}")
+    qnx_includes = (
+        "#if defined(__QNX__)\n"
+        "#include <sys/socket.h>\n"
+        "#include <netinet/in.h>\n"
+        f"{marker}\n"
+        "#endif\n"
+    )
+    source = source[:first_include.start()] + qnx_includes + source[first_include.start():]
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(source)
+
+with open(path, "r", encoding="utf-8") as f:
+    source = f.read()
+include_block = re.compile(
+    r"#if defined\(__QNX__\)\s*"
+    r"#include <sys/socket\.h>\s*"
+    r"#include <netinet/in\.h>\s*"
+    r"// QNX_SOCKET_HEADERS_FOR_NET_TEST_HELPERS\s*"
+    r"#endif",
+)
+if not include_block.search(source):
+    raise SystemExit(f"Failed to add QNX socket headers to {path}")
+PY
+
 if [[ ! -e /root/qnx800 && -d "${QNX_SYSROOT}" ]]; then
     ln -s "${QNX_SYSROOT}" /root/qnx800 2>/dev/null || true
 fi
@@ -221,62 +263,6 @@ EOF
 #endif
 EOF
             echo "  [OK] Shim /root/qnx800/include/endian.h criado para compatibilidade QNX."
-        fi
-        if [[ -f /root/qnx800/include/ifaddrs.h ]]; then
-            python3 - /root/qnx800/include/ifaddrs.h <<'PY'
-import re
-import sys
-
-path = sys.argv[1]
-with open(path, "r", encoding="utf-8") as f:
-    original = f.read()
-
-socket_include = re.compile(r'^\s*#\s*include\s*[<"]sys/socket\.h[>"]', re.MULTILINE)
-marker = "/* QNX_IFADDRS_SOCKET_FIX */"
-include_match = socket_include.search(original)
-first_declaration = re.search(r"^\s*(?:struct|typedef)\b", original, re.MULTILINE)
-already_fixed = (
-    include_match is not None
-    and (first_declaration is None or include_match.start() < first_declaration.start())
-)
-
-if not already_fixed:
-    lines = [
-        line for line in original.splitlines(keepends=True)
-        if marker not in line and not socket_include.match(line)
-    ]
-    first_include = next(
-        (i for i, line in enumerate(lines) if re.match(r"^\s*#\s*include\b", line)),
-        None,
-    )
-    if first_include is None:
-        guard_define = next(
-            (i for i, line in enumerate(lines) if re.match(r"^\s*#\s*define\b", line)),
-            None,
-        )
-        insert_at = guard_define + 1 if guard_define is not None else 0
-    else:
-        insert_at = first_include
-    lines[insert_at:insert_at] = [
-        marker + "\n",
-        "#include <sys/socket.h>\n",
-    ]
-    patched = "".join(lines)
-    if patched != original:
-        with open(path, "w", encoding="utf-8") as f:
-            f.write(patched)
-
-with open(path, "r", encoding="utf-8") as f:
-    patched = f.read()
-include_match = socket_include.search(patched)
-first_declaration = re.search(r"^\s*(?:struct|typedef)\b", patched, re.MULTILINE)
-if include_match is None or (
-    first_declaration is not None
-    and include_match.start() > first_declaration.start()
-):
-    raise SystemExit(f"Failed to add <sys/socket.h> to {path}")
-PY
-            echo "  [OK] /root/qnx800/include/ifaddrs.h verificado (inclui sys/socket.h)."
         fi
         if [[ ! -f /root/qnx800/include/sys/syscall.h ]]; then
             cat > /root/qnx800/include/sys/syscall.h <<'EOF'
