@@ -383,6 +383,34 @@ if [[ -d /root/qnx800 ]]; then
     fi
     if [[ -d /root/qnx800/include ]]; then
         mkdir -p /root/qnx800/include/sys
+        if [[ -f /root/qnx800/include/stdlib.h ]]; then
+            python3 - /root/qnx800/include/stdlib.h <<'PY'
+import re
+import sys
+
+path = sys.argv[1]
+with open(path, "r", encoding="utf-8", errors="ignore") as f:
+    source = f.read()
+
+marker = "QNX_CXA_ATEXIT_NOTHROW_FIX"
+if marker not in source:
+    declaration = re.compile(
+        r"(?m)^([ \t]*extern[ \t]+int[ \t]+__cxa_atexit[ \t]*\([^;\n]*\))[ \t]*;"
+    )
+    source, count = declaration.subn(
+        r"\1 __attribute__((__nothrow__)); /* " + marker + " */",
+        source,
+        count=1,
+    )
+    if count != 1:
+        raise SystemExit(f"Could not locate __cxa_atexit declaration in {path}")
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(source)
+
+if marker not in source or "__attribute__((__nothrow__))" not in source:
+    raise SystemExit(f"Failed to apply __cxa_atexit exception-spec fix in {path}")
+PY
+        fi
         if [[ ! -f /root/qnx800/include/link.h ]]; then
             cat > /root/qnx800/include/link.h <<'EOF'
 #ifndef _QNX_COMPAT_LINK_H_
