@@ -474,12 +474,62 @@ if source.count(replacement + " " + marker) != 1:
     raise SystemExit(f"Failed to replace unsupported std::popcount in {path}")
 PY
 
-if [[ ! -e /root/qnx800 && -f "${QNX_SYSROOT}/include/libstdc++/9.3.0/cmath" ]]; then
-    ln -s "${QNX_SYSROOT}" /root/qnx800 2>/dev/null || true
+if [[ ! -f /root/qnx800/include/libstdc++/9.3.0/cmath ]]; then
+    QNX_ENV_ROOT="${QNX_ENV_ROOT:-}"
+    if [[ -z "${QNX_ENV_ROOT}" && "${QNX_SYSROOT}" == */root/bbndk/* ]]; then
+        QNX_ENV_ROOT="${QNX_SYSROOT%%/root/bbndk/*}"
+    fi
+    QNX_ENV_ROOT="${QNX_ENV_ROOT:-/content/qnx-env}"
+    QNX_TOOLCHAIN_ROOT="${QNX_ENV_ROOT}/root/qnx800"
+    QNX_TOOLCHAIN_HEADER=""
+    if [[ -d "${QNX_TOOLCHAIN_ROOT}" ]]; then
+        QNX_TOOLCHAIN_HEADER="$(find "${QNX_TOOLCHAIN_ROOT}" -path '*/include/libstdc++/9.3.0/cmath' -type f -print -quit)"
+    fi
+    if [[ -z "${QNX_TOOLCHAIN_HEADER}" ]]; then
+        TOOLCHAIN_ARCHIVE_DIR="${QNX_ENV_ROOT}/root/toolchain-gcc9-archive/toolchain_transfer"
+        shopt -s nullglob
+        TOOLCHAIN_ARCHIVES=("${TOOLCHAIN_ARCHIVE_DIR}"/qnx800_toolchain_*.tar.gz)
+        shopt -u nullglob
+        if (( ${#TOOLCHAIN_ARCHIVES[@]} == 0 )); then
+            echo "=== Toolchain GCC 9.3.0 ausente; extraindo a camada 19 da imagem QNX ==="
+            python3 "${ROOT}/scripts/extract-sysroot-no-docker.py" \
+                --image "${QNX_TOOLCHAIN_IMAGE:-sw7ft/bb10-gcc9:latest}" \
+                --dest "${QNX_ENV_ROOT}" \
+                --start-layer 19 \
+                --prefix root/toolchain-gcc9-archive
+            TOOLCHAIN_ARCHIVES=("${TOOLCHAIN_ARCHIVE_DIR}"/qnx800_toolchain_*.tar.gz)
+        fi
+        if (( ${#TOOLCHAIN_ARCHIVES[@]} != 1 )); then
+            echo "ERRO: Esperado um arquivo qnx800_toolchain_*.tar.gz em ${TOOLCHAIN_ARCHIVE_DIR}; encontrados ${#TOOLCHAIN_ARCHIVES[@]}." >&2
+            exit 1
+        fi
+        mkdir -p "${QNX_TOOLCHAIN_ROOT}"
+        echo "=== Extraindo toolchain GCC 9.3.0 de ${TOOLCHAIN_ARCHIVES[0]} ==="
+        tar -xzf "${TOOLCHAIN_ARCHIVES[0]}" -C "${QNX_TOOLCHAIN_ROOT}"
+        QNX_TOOLCHAIN_HEADER="$(find "${QNX_TOOLCHAIN_ROOT}" -path '*/include/libstdc++/9.3.0/cmath' -type f -print -quit)"
+    fi
+    if [[ -z "${QNX_TOOLCHAIN_HEADER}" ]]; then
+        echo "ERRO: O arquivo do toolchain não contém include/libstdc++/9.3.0/cmath." >&2
+        exit 1
+    fi
+    QNX_TOOLCHAIN_ROOT="${QNX_TOOLCHAIN_HEADER}"
+    for _ in 1 2 3 4; do
+        QNX_TOOLCHAIN_ROOT="$(dirname "${QNX_TOOLCHAIN_ROOT}")"
+    done
+    if [[ -L /root/qnx800 ]]; then
+        if [[ "$(readlink -f /root/qnx800)" != "$(readlink -f "${QNX_TOOLCHAIN_ROOT}")" ]]; then
+            rm -f /root/qnx800
+        fi
+    elif [[ -e /root/qnx800 && ! -f /root/qnx800/include/libstdc++/9.3.0/cmath ]]; then
+        echo "ERRO: /root/qnx800 existe, mas não aponta para um toolchain GCC 9.3.0 válido." >&2
+        exit 1
+    fi
+    if [[ ! -e /root/qnx800 ]]; then
+        ln -s "${QNX_TOOLCHAIN_ROOT}" /root/qnx800
+    fi
 fi
 if [[ ! -f /root/qnx800/include/libstdc++/9.3.0/cmath ]]; then
     echo "ERRO: Headers C++ do libstdc++ 9.3.0 ausentes em /root/qnx800/include/libstdc++/9.3.0." >&2
-    echo "Extraia qnx800_toolchain_*.tar.gz e aponte /root/qnx800 para o toolchain completo; qnx6 sozinho contém apenas headers C." >&2
     exit 1
 fi
 if [[ -d /root/qnx800 ]]; then
