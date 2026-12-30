@@ -122,6 +122,11 @@ if [[ ! -f "${QNX_BUILD_CONFIG}" ]]; then
     echo "ERRO: Configuracao GN do port QNX ausente: ${QNX_BUILD_CONFIG}" >&2
     exit 1
 fi
+QNX_TOOLCHAIN_CONFIG="${CHROMIUM_DIR}/src/build/toolchain/qnx/BUILD.gn"
+if [[ ! -f "${QNX_TOOLCHAIN_CONFIG}" ]]; then
+    echo "ERRO: Configuracao do toolchain QNX ausente: ${QNX_TOOLCHAIN_CONFIG}" >&2
+    exit 1
+fi
 python3 - "${QNX_BUILD_CONFIG}" <<'PY'
 import sys
 
@@ -160,8 +165,9 @@ if source.count(marker) != 1 or '"-include", "bit"' in source:
 PY
 
 LLVM_AR="$(command -v llvm-ar-17)"
-python3 - "${QNX_BUILD_CONFIG}" "${LLVM_AR}" <<'PY'
+python3 - "${QNX_TOOLCHAIN_CONFIG}" "${LLVM_AR}" <<'PY'
 import json
+import re
 import sys
 
 path = sys.argv[1]
@@ -170,18 +176,33 @@ with open(path, "r", encoding="utf-8") as f:
 
 old_comment = "# GCC 9.3 for assembler, archiver, linker (has correct QNX library paths)"
 new_comment = "# GCC 9.3 for linking; llvm-ar creates target object archives."
-old_ar = '  ar = "/root/qnx800/bin/arm-blackberry-qnx8eabi-ar"'
 new_ar = f"  ar = {json.dumps(sys.argv[2])}"
 
-if old_ar in source:
-    source = source.replace(old_ar, new_ar, 1)
+toolchain_start = source.find('gcc_toolchain("qnx_arm") {')
+fallback_start = source.find('gcc_toolchain("qnx_arm_gcc") {', toolchain_start + 1)
+if toolchain_start == -1:
+    raise SystemExit(f"QNX ARM toolchain not found in {path}")
+if fallback_start == -1:
+    fallback_start = len(source)
+
+toolchain = source[toolchain_start:fallback_start]
+ar_assignment = re.compile(r'(?m)^([ \t]*)ar[ \t]*=[ \t]*"[^"\n]*"[ \t]*$')
+toolchain, count = ar_assignment.subn(
+    lambda match: f"{match.group(1)}ar = {json.dumps(sys.argv[2])}",
+    toolchain,
+    count=1,
+)
+if count != 1:
+    raise SystemExit(f"Expected one archiver assignment in qnx_arm toolchain in {path}; found {count}")
+
+source = source[:toolchain_start] + toolchain + source[fallback_start:]
 if old_comment in source:
     source = source.replace(old_comment, new_comment, 1)
+
+if toolchain.count(new_ar) != 1:
+    raise SystemExit(f"Failed to configure LLVM archiver in {path}")
 with open(path, "w", encoding="utf-8") as f:
     f.write(source)
-
-if source.count(new_ar) != 1 or old_ar in source:
-    raise SystemExit(f"Failed to configure LLVM archiver in {path}")
 PY
 
 DEVTOOLS_DIR="${CHROMIUM_DIR}/src/third_party/devtools-frontend/src"
