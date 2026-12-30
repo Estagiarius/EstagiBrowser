@@ -32,3 +32,9 @@ ozone_platform_headless = true
 v8_enable_lite_mode = false
 enable_widevine = false
 proprietary_codecs = false
+
+# ANGLE: sem backend GL/Vulkan para QNX (Display.cpp: "Unsupported OpenGL platform"); apenas NULL backend
+angle_enable_gl = false
+angle_enable_gl_desktop_backend = false
+angle_enable_vulkan = false
+angle_enable_swiftshader = false
