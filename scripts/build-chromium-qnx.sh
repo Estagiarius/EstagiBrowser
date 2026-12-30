@@ -313,7 +313,7 @@ p = sys.argv[1]
 lines = open(p, "r", encoding="utf-8", errors="ignore").readlines()
 out = []
 changed = 0
-pat_multi = re.compile(r"^\s*(?:_TGEN_(?:R2|RC2|RI|RX|R3)\s*\(|_TGEN_R\s*\(\s*cbrt\s*\))")
+pat_multi = re.compile(r"^\s*(?:_TGEN_(?:R2|RC2|RI|RX|R3)\s*\(|_TGEN_R\w*\s*\(\s*\(?\s*(?:cbrt|acos|asin|atan|ceil|cos|cosh|exp|fabs|floor|log|log10|sin|sinh|sqrt|tan|tanh)\s*\)?\s*\))")
 prefix = "/* QNX_CLANG_MATH_TGEN_FIX */ // "
 for line in lines:
     if line.startswith(prefix):
@@ -621,6 +621,11 @@ new_txt = "// QNX_STD_ROUND\n#include <cmath>\n" + new_txt
 open(p, "w", encoding="utf-8").write(new_txt)
 print("  [OK] material_color_utilities tones.cc patcheado (std::round).")
 PY
+fi
+RE2_CC="${CHROMIUM_DIR}/src/third_party/re2/src/re2/re2.cc"
+if [[ -f "${RE2_CC}" ]] && grep -q "<< trunc(" "${RE2_CC}"; then
+    sed -i 's/<< trunc(/<< re2::trunc(/g' "${RE2_CC}"
+    echo "  [OK] re2.cc patcheado (re2::trunc qualificado, evita ADL com std::trunc do QNX)."
 fi
 SK_ITREE="${CHROMIUM_DIR}/src/third_party/skia/src/gpu/graphite/geom/IntersectionTree.cpp"
 if [[ -f "${SK_ITREE}" ]] && ! grep -q "alignas(16)" "${SK_ITREE}"; then
