@@ -337,29 +337,35 @@ PY
             sed -i '1i /* QNX_CLANG_RESOURCE_TIMEVAL_FIX */\n#include <sys/time.h>' /root/qnx800/include/sys/resource.h
             echo "  [OK] /root/qnx800/include/sys/resource.h patcheado (#include <sys/time.h>)."
         fi
-        if [[ -f /root/qnx800/include/sys/types.h ]] && ! grep -q "QNX_CLANG_MAJOR_MINOR_FIX" /root/qnx800/include/sys/types.h; then
+        if [[ -f /root/qnx800/include/sys/types.h ]]; then
             python3 - /root/qnx800/include/sys/types.h <<'PY'
 import re, sys
 p = sys.argv[1]
 txt = open(p, "r", encoding="utf-8", errors="ignore").read()
-pat = re.compile(
-    r"^[ \t]*#[ \t]*define[ \t]+(minor|major)\s*\(([^)]+)\)[ \t]+(.+)$",
-    re.MULTILINE,
-)
-def repl(m):
-    name, arg, body = m.group(1), m.group(2).strip(), m.group(3).strip()
-    return (
-        f"/* QNX_CLANG_MAJOR_MINOR_FIX */\n"
-        f"#ifndef __cplusplus\n"
-        f"#define {name}({arg}) {body}\n"
-        f"#else\n"
-        f"static inline int {name}(dev_t {arg}) {{ return {body}; }}\n"
-        f"#endif"
+if "QNX_CLANG_MAJOR_MINOR_FIX" in txt:
+    new_txt = txt.replace("(dev_t ", "(__DEV_T ")
+    if new_txt != txt:
+        open(p, "w", encoding="utf-8").write(new_txt)
+        print("  [OK] /root/qnx800/include/sys/types.h atualizado (dev_t -> __DEV_T).")
+else:
+    pat = re.compile(
+        r"^[ \t]*#[ \t]*define[ \t]+(minor|major)\s*\(([^)]+)\)[ \t]+(.+)$",
+        re.MULTILINE,
     )
-new_txt, n = pat.subn(repl, txt)
-if n > 0:
-    open(p, "w", encoding="utf-8").write(new_txt)
-    print(f"  [OK] /root/qnx800/include/sys/types.h patcheado ({n} macros major/minor convertidas para inline em C++).")
+    def repl(m):
+        name, arg, body = m.group(1), m.group(2).strip(), m.group(3).strip()
+        return (
+            f"/* QNX_CLANG_MAJOR_MINOR_FIX */\n"
+            f"#ifndef __cplusplus\n"
+            f"#define {name}({arg}) {body}\n"
+            f"#else\n"
+            f"static inline int {name}(__DEV_T {arg}) {{ return {body}; }}\n"
+            f"#endif"
+        )
+    new_txt, n = pat.subn(repl, txt)
+    if n > 0:
+        open(p, "w", encoding="utf-8").write(new_txt)
+        print(f"  [OK] /root/qnx800/include/sys/types.h patcheado ({n} macros major/minor convertidas para inline em C++).")
 PY
         fi
         if [[ -f /root/qnx800/include/libstdc++/9.3.0/cstdlib && -f /root/qnx800/include/stdlib.h ]]; then
