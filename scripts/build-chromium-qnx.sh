@@ -123,6 +123,15 @@ fi
 if [[ -d /root/qnx800 ]]; then
     export QNX_HOST="${QNX_HOST:-/root/qnx800}"
     export QNX_TARGET="${QNX_TARGET:-/root/qnx800}"
+    if [[ -z "${QNX_PREBUILT_GCCLIB:-}" ]]; then
+        _libgcc="$(find /root/qnx800 -name libgcc.a -path '*arm*' 2>/dev/null | head -n1 || true)"
+        if [[ -n "${_libgcc}" ]]; then
+            export QNX_PREBUILT_GCCLIB="$(dirname "${_libgcc}")"
+        else
+            export QNX_PREBUILT_GCCLIB="/root/qnx800/lib"
+        fi
+        echo "  [OK] QNX_PREBUILT_GCCLIB=${QNX_PREBUILT_GCCLIB}"
+    fi
     if [[ -d /root/qnx800/include ]]; then
         mkdir -p /root/qnx800/include/sys
         if [[ ! -f /root/qnx800/include/link.h ]]; then
