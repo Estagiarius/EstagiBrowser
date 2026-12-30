@@ -333,6 +333,34 @@ if ! grep -q '^#define AV_HAVE_BIGENDIAN 0$' "${FFMPEG_AVCONFIG}"; then
     exit 1
 fi
 
+BLINK_PHYSICAL_FRAGMENT_RARE_DATA="${CHROMIUM_DIR}/src/third_party/blink/renderer/core/layout/ng/physical_fragment_rare_data.h"
+if [[ ! -f "${BLINK_PHYSICAL_FRAGMENT_RARE_DATA}" ]]; then
+    echo "ERRO: Header Blink esperado ausente: ${BLINK_PHYSICAL_FRAGMENT_RARE_DATA}" >&2
+    exit 1
+fi
+python3 - "${BLINK_PHYSICAL_FRAGMENT_RARE_DATA}" <<'PY'
+import sys
+
+path = sys.argv[1]
+with open(path, "r", encoding="utf-8") as f:
+    source = f.read()
+
+marker = "/* QNX_BUILTIN_POPCOUNT */"
+anchor = "std::popcount(bit_field_ & FieldIdLowerMask(field_id))"
+replacement = "__builtin_popcount(bit_field_ & FieldIdLowerMask(field_id))"
+if marker not in source:
+    if source.count(anchor) != 1:
+        raise SystemExit(
+            f"Expected exactly one std::popcount call in {path}; found {source.count(anchor)}"
+        )
+    source = source.replace(anchor, replacement + " " + marker, 1)
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(source)
+
+if source.count(replacement + " " + marker) != 1:
+    raise SystemExit(f"Failed to replace unsupported std::popcount in {path}")
+PY
+
 if [[ ! -e /root/qnx800 && -d "${QNX_SYSROOT}" ]]; then
     ln -s "${QNX_SYSROOT}" /root/qnx800 2>/dev/null || true
 fi
