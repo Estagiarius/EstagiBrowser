@@ -129,14 +129,19 @@ path = sys.argv[1]
 with open(path, "r", encoding="utf-8") as f:
     source = f.read()
 
-marker = "// ESTAGIBROWSER_QNX_NO_UNAVAILABLE_BIT_HEADER"
+marker = "# ESTAGIBROWSER_QNX_NO_UNAVAILABLE_BIT_HEADER"
+legacy_marker = "// ESTAGIBROWSER_QNX_NO_UNAVAILABLE_BIT_HEADER"
 anchor = (
     "  cflags_cc = [\n"
     "    # Force-include C++20 backport headers for C++17\n"
     '    "-include", "bit",\n'
     "  ]"
 )
-if marker not in source:
+if legacy_marker in source:
+    source = source.replace(legacy_marker, marker)
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(source)
+elif marker not in source:
     if source.count(anchor) != 1:
         raise SystemExit(
             f"Expected exactly one forced C++20 bit header block in {path}; "
@@ -144,7 +149,7 @@ if marker not in source:
         )
     source = source.replace(
         anchor,
-        f"  cflags_cc = []  {marker}",
+        f"  cflags_cc = []\n  {marker}",
         1,
     )
     with open(path, "w", encoding="utf-8") as f:
