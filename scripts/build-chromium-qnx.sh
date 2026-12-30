@@ -595,6 +595,21 @@ else:
     print("  [WARN] ANGLE platform.h: guard COMMON_PLATFORM_H_ nao encontrado.")
 PY
 fi
+CED_BASICTYPES="${CHROMIUM_DIR}/src/third_party/ced/src/util/basictypes.h"
+if [[ -f "${CED_BASICTYPES}" ]] && ! grep -q "QNX_CED_TYPES" "${CED_BASICTYPES}"; then
+    python3 - "${CED_BASICTYPES}" <<'PY'
+import sys
+p = sys.argv[1]
+txt = open(p, "r", encoding="utf-8").read()
+shim = ("/* QNX_CED_TYPES: typedefs int32/uint32/... ausentes no QNX */\n"
+        "#if defined(__QNX__)\n#include <stdint.h>\n"
+        "typedef int8_t int8;\ntypedef int16_t int16;\ntypedef int32_t int32;\ntypedef int64_t int64;\n"
+        "typedef uint8_t uint8;\ntypedef uint16_t uint16;\ntypedef uint32_t uint32;\ntypedef uint64_t uint64;\n"
+        "#endif\n")
+open(p, "w", encoding="utf-8").write(shim + txt)
+print("  [OK] CED basictypes.h patcheado (typedefs intN/uintN para QNX).")
+PY
+fi
 SK_ITREE="${CHROMIUM_DIR}/src/third_party/skia/src/gpu/graphite/geom/IntersectionTree.cpp"
 if [[ -f "${SK_ITREE}" ]] && ! grep -q "alignas(16)" "${SK_ITREE}"; then
     python3 - "${SK_ITREE}" <<'PY'
