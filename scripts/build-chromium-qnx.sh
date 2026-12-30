@@ -159,6 +159,33 @@ if not include_block.search(source):
     raise SystemExit(f"Failed to add QNX socket headers to {path}")
 PY
 
+WEBRTC_LOSS_BASED_BWE="${CHROMIUM_DIR}/src/third_party/webrtc/modules/congestion_controller/goog_cc/loss_based_bwe_v2.cc"
+if [[ ! -f "${WEBRTC_LOSS_BASED_BWE}" ]]; then
+    echo "ERRO: Arquivo WebRTC esperado ausente: ${WEBRTC_LOSS_BASED_BWE}" >&2
+    exit 1
+fi
+python3 - "${WEBRTC_LOSS_BASED_BWE}" <<'PY'
+import sys
+
+path = sys.argv[1]
+with open(path, "r", encoding="utf-8") as f:
+    source = f.read()
+
+marker = "// QNX_CONFIG_EXPLICIT_DEFAULT"
+if marker not in source:
+    anchor = "config.emplace();"
+    if source.count(anchor) != 1:
+        raise SystemExit(
+            f"Expected exactly one {anchor!r} in {path}; found {source.count(anchor)}"
+        )
+    source = source.replace(anchor, f"config.emplace(Config{{}});  {marker}", 1)
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(source)
+
+if source.count(f"config.emplace(Config{{}});  {marker}") != 1:
+    raise SystemExit(f"Failed to patch optional Config initialization in {path}")
+PY
+
 if [[ ! -e /root/qnx800 && -d "${QNX_SYSROOT}" ]]; then
     ln -s "${QNX_SYSROOT}" /root/qnx800 2>/dev/null || true
 fi
