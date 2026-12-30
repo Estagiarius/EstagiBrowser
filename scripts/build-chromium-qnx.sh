@@ -280,6 +280,33 @@ if source.count(replacement) != 1:
     raise SystemExit(f"Failed to guard the optional Vulkan include in {path}")
 PY
 
+GPU_NATIVE_PIXMAP_H="${CHROMIUM_DIR}/src/gpu/ipc/service/gpu_memory_buffer_factory_native_pixmap.h"
+if [[ ! -f "${GPU_NATIVE_PIXMAP_H}" ]]; then
+    echo "ERRO: Arquivo Chromium esperado ausente: ${GPU_NATIVE_PIXMAP_H}" >&2
+    exit 1
+fi
+python3 - "${GPU_NATIVE_PIXMAP_H}" <<'PY'
+import sys
+
+path = sys.argv[1]
+with open(path, "r", encoding="utf-8") as f:
+    source = f.read()
+
+marker = "// QNX_NO_UNUSED_VULKAN_HEADER"
+if marker not in source:
+    anchor = "#include <vulkan/vulkan_core.h>"
+    if source.count(anchor) != 1:
+        raise SystemExit(
+            f"Expected exactly one {anchor!r} in {path}; found {source.count(anchor)}"
+        )
+    source = source.replace(anchor, marker, 1)
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(source)
+
+if source.count(marker) != 1 or "#include <vulkan/vulkan_core.h>" in source:
+    raise SystemExit(f"Failed to remove unused Vulkan include from {path}")
+PY
+
 if [[ ! -e /root/qnx800 && -d "${QNX_SYSROOT}" ]]; then
     ln -s "${QNX_SYSROOT}" /root/qnx800 2>/dev/null || true
 fi
