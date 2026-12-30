@@ -575,6 +575,26 @@ if new_txt != txt:
     print("  [OK] Skia Sk4px.h patcheado (alignas(16) para QNX ARMv7).")
 PY
 fi
+ANGLE_PLATFORM_H="${CHROMIUM_DIR}/src/third_party/angle/src/common/platform.h"
+if [[ -f "${ANGLE_PLATFORM_H}" ]] && ! grep -q "QNX_ANGLE_EGL" "${ANGLE_PLATFORM_H}"; then
+    python3 - "${ANGLE_PLATFORM_H}" <<'PY'
+import re, sys
+p = sys.argv[1]
+txt = open(p, "r", encoding="utf-8").read()
+m = re.search(r"^#define\s+COMMON_PLATFORM_H_\s*$", txt, re.M)
+if m:
+    add = ("\n/* QNX_ANGLE_EGL: QNX usa o backend GL via EGL (como Linux), com libEGL/libGLESv2 do sistema */\n"
+           "#if defined(__QNX__)\n"
+           "#    ifndef ANGLE_PLATFORM_LINUX\n#        define ANGLE_PLATFORM_LINUX 1\n#    endif\n"
+           "#    ifndef ANGLE_PLATFORM_POSIX\n#        define ANGLE_PLATFORM_POSIX 1\n#    endif\n"
+           "#endif\n")
+    txt = txt[:m.end()] + add + txt[m.end():]
+    open(p, "w", encoding="utf-8").write(txt)
+    print("  [OK] ANGLE platform.h patcheado (QNX tratado como plataforma EGL/Linux).")
+else:
+    print("  [WARN] ANGLE platform.h: guard COMMON_PLATFORM_H_ nao encontrado.")
+PY
+fi
 SK_ITREE="${CHROMIUM_DIR}/src/third_party/skia/src/gpu/graphite/geom/IntersectionTree.cpp"
 if [[ -f "${SK_ITREE}" ]] && ! grep -q "alignas(16)" "${SK_ITREE}"; then
     python3 - "${SK_ITREE}" <<'PY'
