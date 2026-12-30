@@ -123,6 +123,11 @@ fi
 if [[ -d /root/qnx800 ]]; then
     export QNX_HOST="${QNX_HOST:-/root/qnx800}"
     export QNX_TARGET="${QNX_TARGET:-/root/qnx800}"
+    export QNX_PREBUILT="${QNX_PREBUILT:-/root/qnx800}"
+    _gxx_wrap="/root/qnx800/bin/arm-blackberry-qnx8eabi-g++"
+    if [[ -f "${_gxx_wrap}" ]]; then
+        echo "  [INFO] Variaveis QNX_* referenciadas pelo wrapper g++: $(grep -ao 'QNX_[A-Z_]*' "${_gxx_wrap}" 2>/dev/null | sort -u | tr '\n' ' ')"
+    fi
     if [[ -z "${QNX_PREBUILT_GCCLIB:-}" ]]; then
         _libgcc="$(find /root/qnx800 -name libgcc.a -path '*arm*' 2>/dev/null | head -n1 || true)"
         if [[ -n "${_libgcc}" ]]; then
