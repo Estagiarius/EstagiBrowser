@@ -217,6 +217,37 @@ if source.count(f"str->assign(cstr, std::strnlen(cstr, data.size()));  {marker}"
     raise SystemExit(f"Failed to qualify QNX strnlen call in {path}")
 PY
 
+WEBRTC_PHYSICAL_SOCKET_SERVER="${CHROMIUM_DIR}/src/third_party/webrtc/rtc_base/physical_socket_server.cc"
+if [[ ! -f "${WEBRTC_PHYSICAL_SOCKET_SERVER}" ]]; then
+    echo "ERRO: Arquivo WebRTC esperado ausente: ${WEBRTC_PHYSICAL_SOCKET_SERVER}" >&2
+    exit 1
+fi
+python3 - "${WEBRTC_PHYSICAL_SOCKET_SERVER}" <<'PY'
+import sys
+
+path = sys.argv[1]
+with open(path, "r", encoding="utf-8") as f:
+    source = f.read()
+
+marker = "// QNX_CMSG_CONTROL_VLA"
+replacement = (
+    "char control[CMSG_SPACE(sizeof(struct timeval))];  " + marker + "\n"
+    "  std::memset(control, 0, sizeof(control));"
+)
+if marker not in source:
+    anchor = "char control[CMSG_SPACE(sizeof(struct timeval))] = {};"
+    if source.count(anchor) != 1:
+        raise SystemExit(
+            f"Expected exactly one {anchor!r} in {path}; found {source.count(anchor)}"
+        )
+    source = source.replace(anchor, replacement, 1)
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(source)
+
+if source.count(replacement) != 1:
+    raise SystemExit(f"Failed to patch QNX control buffer in {path}")
+PY
+
 if [[ ! -e /root/qnx800 && -d "${QNX_SYSROOT}" ]]; then
     ln -s "${QNX_SYSROOT}" /root/qnx800 2>/dev/null || true
 fi
