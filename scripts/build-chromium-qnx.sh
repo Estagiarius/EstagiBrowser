@@ -180,7 +180,7 @@ SH
         chmod +x "${NPM_WRAPPER_DIR}/npm"
         export DEVTOOLS_DIR NPM_BIN
         export PATH="${NPM_WRAPPER_DIR}:$(dirname "${NPM_BIN}"):${DEVTOOLS_NODE_BIN}:${PATH}"
-        python3 scripts/deps/manage_node_deps.py
+        python3 "${DEVTOOLS_DIR}/scripts/deps/manage_node_deps.py"
     )
     if ! verify_devtools_node_modules; then
         echo "ERRO: Dependencias Node do DevTools continuam divergentes do lockfile." >&2
