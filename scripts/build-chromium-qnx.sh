@@ -170,7 +170,7 @@ if ! verify_devtools_node_modules; then
     fi
     (
         cd "${DEVTOOLS_DIR}"
-        export PATH="${DEVTOOLS_NODE_BIN}:$(dirname "${NPM_BIN}"):${PATH}"
+        export PATH="$(dirname "${NPM_BIN}"):${DEVTOOLS_NODE_BIN}:${PATH}"
         python3 scripts/deps/manage_node_deps.py
     )
     if ! verify_devtools_node_modules; then
