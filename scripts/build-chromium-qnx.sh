@@ -474,8 +474,13 @@ if source.count(replacement + " " + marker) != 1:
     raise SystemExit(f"Failed to replace unsupported std::popcount in {path}")
 PY
 
-if [[ ! -e /root/qnx800 && -d "${QNX_SYSROOT}" ]]; then
+if [[ ! -e /root/qnx800 && -f "${QNX_SYSROOT}/include/libstdc++/9.3.0/cmath" ]]; then
     ln -s "${QNX_SYSROOT}" /root/qnx800 2>/dev/null || true
+fi
+if [[ ! -f /root/qnx800/include/libstdc++/9.3.0/cmath ]]; then
+    echo "ERRO: Headers C++ do libstdc++ 9.3.0 ausentes em /root/qnx800/include/libstdc++/9.3.0." >&2
+    echo "Extraia qnx800_toolchain_*.tar.gz e aponte /root/qnx800 para o toolchain completo; qnx6 sozinho contém apenas headers C." >&2
+    exit 1
 fi
 if [[ -d /root/qnx800 ]]; then
     export QNX_HOST="${QNX_HOST:-/root/qnx800}"
