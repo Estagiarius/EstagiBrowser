@@ -117,6 +117,64 @@ else
     cd "${CHROMIUM_DIR}/src"
 fi
 
+DEVTOOLS_DIR="${CHROMIUM_DIR}/src/third_party/devtools-frontend/src"
+DEVTOOLS_NODE_BIN="${CHROMIUM_DIR}/src/third_party/node/linux/node-linux-x64/bin"
+verify_devtools_node_modules() {
+    python3 - "${DEVTOOLS_DIR}" <<'PY'
+import json
+import pathlib
+import sys
+
+root = pathlib.Path(sys.argv[1])
+lock_path = root / "package-lock.json"
+modules = root / "node_modules"
+try:
+    lock = json.loads(lock_path.read_text(encoding="utf-8"))
+    locked_yargs = lock["dependencies"]["yargs"]["version"]
+    locked_cliui = lock["dependencies"]["cliui"]["version"]
+    installed_yargs = json.loads(
+        (modules / "yargs" / "package.json").read_text(encoding="utf-8")
+    )["version"]
+    cliui_candidates = (
+        modules / "yargs" / "node_modules" / "cliui" / "package.json",
+        modules / "cliui" / "package.json",
+    )
+    installed_cliui = next(
+        json.loads(candidate.read_text(encoding="utf-8"))["version"]
+        for candidate in cliui_candidates
+        if candidate.is_file()
+    )
+except (KeyError, OSError, StopIteration, json.JSONDecodeError) as error:
+    print(f"DevTools Node dependencies are missing or invalid: {error}", file=sys.stderr)
+    raise SystemExit(1)
+
+if installed_yargs != locked_yargs or installed_cliui != locked_cliui:
+    print(
+        "DevTools Node dependency mismatch: "
+        f"yargs {installed_yargs} (lock {locked_yargs}), "
+        f"cliui {installed_cliui} (lock {locked_cliui})",
+        file=sys.stderr,
+    )
+    raise SystemExit(1)
+PY
+}
+if ! verify_devtools_node_modules; then
+    echo "=== Corrigindo dependencias Node do DevTools com package-lock.json ==="
+    if [[ ! -x "${DEVTOOLS_NODE_BIN}/npm" ]]; then
+        echo "ERRO: npm do Chromium ausente: ${DEVTOOLS_NODE_BIN}/npm" >&2
+        exit 1
+    fi
+    (
+        cd "${DEVTOOLS_DIR}"
+        export PATH="${DEVTOOLS_NODE_BIN}:${PATH}"
+        python3 scripts/deps/manage_node_deps.py
+    )
+    if ! verify_devtools_node_modules; then
+        echo "ERRO: Dependencias Node do DevTools continuam divergentes do lockfile." >&2
+        exit 1
+    fi
+fi
+
 QNX_TRACE_HEADER="${ROOT}/engine/chromium_qnx/src/base/qnx_trace.h"
 if [[ ! -f "${QNX_TRACE_HEADER}" ]]; then
     echo "ERRO: Header de tracing QNX esperado ausente: ${QNX_TRACE_HEADER}" >&2
