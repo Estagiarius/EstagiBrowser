@@ -313,7 +313,7 @@ p = sys.argv[1]
 lines = open(p, "r", encoding="utf-8", errors="ignore").readlines()
 out = []
 changed = 0
-pat_multi = re.compile(r"^\s*_TGEN_(?:R2|RC2|RI|RX|R3)\s*\(")
+pat_multi = re.compile(r"^\s*(?:_TGEN_(?:R2|RC2|RI|RX|R3)\s*\(|_TGEN_R\s*\(\s*cbrt\s*\))")
 prefix = "/* QNX_CLANG_MATH_TGEN_FIX */ // "
 for line in lines:
     if line.startswith(prefix):
