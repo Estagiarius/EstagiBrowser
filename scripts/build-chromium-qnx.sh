@@ -117,6 +117,13 @@ else
     cd "${CHROMIUM_DIR}/src"
 fi
 
+QNX_TRACE_HEADER="${ROOT}/engine/chromium_qnx/src/base/qnx_trace.h"
+if [[ ! -f "${QNX_TRACE_HEADER}" ]]; then
+    echo "ERRO: Header de tracing QNX esperado ausente: ${QNX_TRACE_HEADER}" >&2
+    exit 1
+fi
+install -D -m 0644 "${QNX_TRACE_HEADER}" "${CHROMIUM_DIR}/src/base/qnx_trace.h"
+
 WEBRTC_NET_TEST_HELPERS="${CHROMIUM_DIR}/src/third_party/webrtc/rtc_base/net_test_helpers.cc"
 if [[ ! -f "${WEBRTC_NET_TEST_HELPERS}" ]]; then
     echo "ERRO: Arquivo WebRTC esperado ausente: ${WEBRTC_NET_TEST_HELPERS}" >&2
