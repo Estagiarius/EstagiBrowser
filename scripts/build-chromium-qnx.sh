@@ -169,8 +169,17 @@ if ! verify_devtools_node_modules; then
         exit 1
     fi
     (
-        cd "${DEVTOOLS_DIR}"
-        export PATH="$(dirname "${NPM_BIN}"):${DEVTOOLS_NODE_BIN}:${PATH}"
+        NPM_WRAPPER_DIR="$(mktemp -d)"
+        trap 'rm -f "${NPM_WRAPPER_DIR}/npm"; rmdir "${NPM_WRAPPER_DIR}"' EXIT
+        cat > "${NPM_WRAPPER_DIR}/npm" <<'SH'
+#!/usr/bin/env bash
+set -e
+cd -- "${DEVTOOLS_DIR}"
+exec "${NPM_BIN}" "$@"
+SH
+        chmod +x "${NPM_WRAPPER_DIR}/npm"
+        export DEVTOOLS_DIR NPM_BIN
+        export PATH="${NPM_WRAPPER_DIR}:$(dirname "${NPM_BIN}"):${DEVTOOLS_NODE_BIN}:${PATH}"
         python3 scripts/deps/manage_node_deps.py
     )
     if ! verify_devtools_node_modules; then
