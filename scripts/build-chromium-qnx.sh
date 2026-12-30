@@ -117,6 +117,43 @@ else
     cd "${CHROMIUM_DIR}/src"
 fi
 
+QNX_BUILD_CONFIG="${CHROMIUM_DIR}/src/build/config/qnx/BUILD.gn"
+if [[ ! -f "${QNX_BUILD_CONFIG}" ]]; then
+    echo "ERRO: Configuracao GN do port QNX ausente: ${QNX_BUILD_CONFIG}" >&2
+    exit 1
+fi
+python3 - "${QNX_BUILD_CONFIG}" <<'PY'
+import sys
+
+path = sys.argv[1]
+with open(path, "r", encoding="utf-8") as f:
+    source = f.read()
+
+marker = "// ESTAGIBROWSER_QNX_NO_UNAVAILABLE_BIT_HEADER"
+anchor = (
+    "  cflags_cc = [\n"
+    "    # Force-include C++20 backport headers for C++17\n"
+    '    "-include", "bit",\n'
+    "  ]"
+)
+if marker not in source:
+    if source.count(anchor) != 1:
+        raise SystemExit(
+            f"Expected exactly one forced C++20 bit header block in {path}; "
+            f"found {source.count(anchor)}"
+        )
+    source = source.replace(
+        anchor,
+        f"  cflags_cc = []  {marker}",
+        1,
+    )
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(source)
+
+if source.count(marker) != 1 or '"-include", "bit"' in source:
+    raise SystemExit(f"Failed to remove unavailable C++20 bit header from {path}")
+PY
+
 DEVTOOLS_DIR="${CHROMIUM_DIR}/src/third_party/devtools-frontend/src"
 DEVTOOLS_NODE_BIN="${CHROMIUM_DIR}/src/third_party/node/linux/node-linux-x64/bin"
 verify_devtools_node_modules() {
