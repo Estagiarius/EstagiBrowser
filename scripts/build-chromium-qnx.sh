@@ -147,11 +147,50 @@ if [[ ! -f "${QNX_BUILD_CONFIG}" ]]; then
     echo "ERRO: Configuracao GN do port QNX ausente: ${QNX_BUILD_CONFIG}" >&2
     exit 1
 fi
+BENCHMARK_STRING_UTIL="${CHROMIUM_DIR}/src/third_party/google_benchmark/src/src/string_util.h"
+if [[ ! -f "${BENCHMARK_STRING_UTIL}" ]]; then
+    echo "ERRO: Header de Google Benchmark ausente: ${BENCHMARK_STRING_UTIL}" >&2
+    exit 1
+fi
 QNX_TOOLCHAIN_CONFIG="${CHROMIUM_DIR}/src/build/toolchain/qnx/BUILD.gn"
 if [[ ! -f "${QNX_TOOLCHAIN_CONFIG}" ]]; then
     echo "ERRO: Configuracao do toolchain QNX ausente: ${QNX_TOOLCHAIN_CONFIG}" >&2
     exit 1
 fi
+python3 - "${BENCHMARK_STRING_UTIL}" <<'PY'
+import sys
+
+path = sys.argv[1]
+with open(path, "r", encoding="utf-8") as f:
+    source = f.read()
+
+marker = "// ESTAGIBROWSER_QNX_NO_UNAVAILABLE_STDLIB_CONVERSIONS"
+anchor = (
+    "using std::stod;   // NOLINT(misc-unused-using-decls)\n"
+    "using std::stoi;   // NOLINT(misc-unused-using-decls)\n"
+    "using std::stoul;  // NOLINT(misc-unused-using-decls)"
+)
+replacement = (
+    "#if !defined(__QNX__)\n"
+    f"{marker}\n"
+    f"{anchor}\n"
+    "#endif"
+)
+
+if marker not in source:
+    if source.count(anchor) != 1:
+        raise SystemExit(
+            f"Expected exactly one Google Benchmark string conversion alias block "
+            f"in {path}; found {source.count(anchor)}"
+        )
+    source = source.replace(anchor, replacement, 1)
+
+if source.count(marker) != 1 or source.count(anchor) != 1:
+    raise SystemExit(f"Failed to apply QNX Google Benchmark compatibility patch in {path}")
+
+with open(path, "w", encoding="utf-8") as f:
+    f.write(source)
+PY
 python3 - "${QNX_BUILD_CONFIG}" <<'PY'
 import sys
 
